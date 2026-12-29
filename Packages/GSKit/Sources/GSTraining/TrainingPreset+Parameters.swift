@@ -51,7 +51,16 @@ extension TrainingPreset {
         return UInt64(frameCount) * w * h * 3 * 4 * 3 + fixedMemoryBytes
     }
 
-    func msplatConfig() -> MSPConfig {
+    /// Steps that remove a quarter of the Gaussians when evidence-guided pruning is on.
+    /// They follow the end of densification (half of the steps); removing earlier loses quality.
+    var evidencePruneSteps: (every: Int, until: Int) {
+        switch self {
+        case .fast: (100, 500)                 // 500
+        case .standard, .quality: (200, 1200)  // 1000 and 1200
+        }
+    }
+
+    func msplatConfig(evidencePruning: Bool = false) -> MSPConfig {
         let config = MSPConfig()
         config.iterations = steps
         config.shDegree = 1
@@ -62,6 +71,11 @@ extension TrainingPreset {
         config.backgroundRed = 0
         config.backgroundGreen = 0
         config.backgroundBlue = 0
+        if evidencePruning {
+            config.evidencePruneFraction = 0.25
+            config.evidencePruneEvery = evidencePruneSteps.every
+            config.evidencePruneUntil = evidencePruneSteps.until
+        }
         return config
     }
 }

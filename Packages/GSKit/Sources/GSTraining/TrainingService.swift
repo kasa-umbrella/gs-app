@@ -29,6 +29,9 @@ public final class TrainingService {
 
     public var isBusy: Bool { activeSceneID != nil }
 
+    /// Evidence-guided pruning from InstantGS. Turn it on with the launch argument `-evidencePruning YES`.
+    @ObservationIgnored public var evidencePruning = UserDefaults.standard.bool(forKey: "evidencePruning")
+
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let store: SceneStore
     @ObservationIgnored private var run: TrainingRun?
@@ -71,11 +74,12 @@ public final class TrainingService {
         finishedSceneID = nil
 
         let store = self.store
+        let evidencePruning = self.evidencePruning
         let thread = Thread { [weak self] in
             // msplat shares one Metal context: a new run waits for the previous thread to let go of it.
             TrainingJob.engineLock.lock()
             defer { TrainingJob.engineLock.unlock() }
-            TrainingJob(run: run, store: store, sceneID: sceneID, preset: preset) { event in
+            TrainingJob(run: run, store: store, sceneID: sceneID, preset: preset, evidencePruning: evidencePruning) { event in
                 Task { @MainActor in self?.handle(event, from: run) }
             }.execute()
         }
@@ -184,6 +188,7 @@ struct TrainingJob: Sendable {
     let store: SceneStore
     let sceneID: UUID
     let preset: TrainingPreset
+    var evidencePruning = false
     let post: @Sendable (Event) -> Void
 
     static let engineLock = NSLock()
@@ -267,7 +272,7 @@ struct TrainingJob: Sendable {
 
     private func makeEngine(resumingFrom checkpoint: URL) throws -> MsplatEngine {
         let make = { try MsplatEngine(datasetFolder: store.captureFolder(sceneID), downscale: preset.downscale,
-                                      config: preset.msplatConfig()) }
+                                      config: preset.msplatConfig(evidencePruning: evidencePruning)) }
         let engine = try make()
         guard FileManager.default.fileExists(atPath: checkpoint.path(percentEncoded: false)) else { return engine }
         do {

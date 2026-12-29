@@ -22,6 +22,10 @@ typedef NS_ERROR_ENUM(MSPErrorDomain, MSPErrorCode) {
 @property (nonatomic) float backgroundRed;
 @property (nonatomic) float backgroundGreen;
 @property (nonatomic) float backgroundBlue;
+/// Evidence-guided pruning (InstantGS): share of the Gaussians removed each time. 0 turns it off.
+@property (nonatomic) float evidencePruneFraction;
+@property (nonatomic) NSInteger evidencePruneEvery;
+@property (nonatomic) NSInteger evidencePruneUntil;
 @end
 
 @interface MSPTrainer : NSObject

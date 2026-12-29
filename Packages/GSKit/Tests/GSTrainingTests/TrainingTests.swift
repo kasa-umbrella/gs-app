@@ -26,6 +26,17 @@ struct PresetTests {
         let c = TrainingPreset.fast.msplatConfig()
         #expect(c.numDownscales == 0 && c.keepCrs && c.shDegree == 1 && c.warmupLength == 200 && c.shDegreeInterval == 500)
         #expect(c.backgroundRed == 0)
+        #expect(c.evidencePruneFraction == 0)
+    }
+
+    @Test func evidencePruningStartsWhenDensificationEnds() {
+        for preset in TrainingPreset.allCases {
+            let c = preset.msplatConfig(evidencePruning: true)
+            let steps = stride(from: Int(c.evidencePruneEvery), through: Int(c.evidencePruneUntil), by: Int(c.evidencePruneEvery))
+                .filter { $0 >= preset.steps / 2 }
+            #expect(c.evidencePruneFraction == 0.25)
+            #expect(steps == (preset == .fast ? [500] : [1000, 1200]))
+        }
     }
 }
 
@@ -92,6 +103,26 @@ struct TrainingJobTests {
         for s in splats { sum += SIMD3<Double>(s.position) }
         let outputCentroid = SIMD3<Float>(sum / Double(splats.count))
         #expect(simd_distance(inputCentroid, outputCentroid) < 1.0, "\(inputCentroid) vs \(outputCentroid)")
+    }
+
+    /// Pruning happens at step 500; stopping at 550 resumes from the checkpoint of the pruned scene.
+    @Test func evidencePruningSurvivesResume() throws {
+        let (store, id) = try makeScene()
+        let run = TrainingRun()
+        TrainingJob(run: run, store: store, sceneID: id, preset: .fast, evidencePruning: true) { event in
+            if case .progress(let step, _) = event, step >= 550 { run.stop() }
+        }.execute()
+        let engine = try MsplatEngine(datasetFolder: store.captureFolder(id), downscale: 4,
+                                      config: TrainingPreset.fast.msplatConfig(evidencePruning: true))
+        try engine.loadCheckpoint(from: store.checkpointURL(id))
+        #expect(engine.iteration == 500)
+        let pruned = engine.splatCount
+        while engine.iteration < 1000 { try engine.step() }
+        #expect(engine.splatCount == pruned)
+
+        let plain = try MsplatEngine(datasetFolder: store.captureFolder(id), downscale: 4, config: TrainingPreset.fast.msplatConfig())
+        while plain.iteration < 500 { try plain.step() }
+        #expect(abs(Double(pruned) / Double(plain.splatCount) - 0.75) < 0.03)
     }
 
     /// Centroid of x y z floats at the start of each binary PLY vertex.

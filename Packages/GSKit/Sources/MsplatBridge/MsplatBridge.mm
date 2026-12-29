@@ -46,6 +46,9 @@ static BOOL MSPGuard(NSError **error, void (^body)(void)) {
         _backgroundRed = c.bgColor[0];
         _backgroundGreen = c.bgColor[1];
         _backgroundBlue = c.bgColor[2];
+        _evidencePruneFraction = c.evidencePruneFraction;
+        _evidencePruneEvery = c.evidencePruneEvery;
+        _evidencePruneUntil = c.evidencePruneUntil;
     }
     return self;
 }
@@ -80,6 +83,9 @@ static BOOL MSPGuard(NSError **error, void (^body)(void)) {
     c.bgColor[0] = config.backgroundRed;
     c.bgColor[1] = config.backgroundGreen;
     c.bgColor[2] = config.backgroundBlue;
+    c.evidencePruneFraction = config.evidencePruneFraction;
+    c.evidencePruneEvery = (int)config.evidencePruneEvery;
+    c.evidencePruneUntil = (int)config.evidencePruneUntil;
 
     __block MsplatDataset dataset = NULL;
     __block MsplatTrainer trainer = NULL;
