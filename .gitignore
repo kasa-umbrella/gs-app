@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Packages/GSKit/.build/
+Packages/GSKit/.swiftpm/
+Packages/GSKit/Frameworks/MsplatCore.xcframework/
+Packages/GSKit/Sources/GSTraining/Metal/

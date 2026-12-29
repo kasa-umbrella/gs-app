@@ -1,0 +1,82 @@
+diff -ru a/core/include/msplat_c_api.h b/core/include/msplat_c_api.h
+--- a/core/include/msplat_c_api.h	2026-12-29 15:20:07
++++ b/core/include/msplat_c_api.h	2026-12-29 15:20:07
+@@ -117,6 +117,9 @@
+ // ── Lifecycle ───────────────────────────────────────────────────────────────
+ 
+ void msplat_set_metallib_path(const char* path);
++/// gs-app: returns true (and clears it) if a GPU command buffer failed since the last call.
++/// The message is copied into buf (NUL-terminated, at most len bytes).
++bool msplat_take_gpu_error(char* buf, int len);
+ void msplat_sync(void);
+ void msplat_cleanup(void);
+ 
+diff -ru a/core/metal/msplat_metal.mm b/core/metal/msplat_metal.mm
+--- a/core/metal/msplat_metal.mm	2026-12-29 15:20:07
++++ b/core/metal/msplat_metal.mm	2026-12-29 15:20:07
+@@ -12,6 +12,8 @@
+ #import <functional>
+ #import <array>
+ #import <mutex>
++#import <string>
++#import <cstring>
+ 
+ // GPU profiling infrastructure.
+ // PROFILE_GPU=1: per-CB total GPU time via completion handlers.
+@@ -21,6 +23,21 @@
+ static std::mutex g_gpu_timing_mutex;
+ static std::vector<double> g_gpu_times_ms;
+ 
++// gs-app: remember the first failed command buffer (for example, GPU work that iOS
++// refuses while the app is in the background) so callers can detect it.
++static std::mutex g_gpu_error_mutex;
++static std::string g_gpu_error;
++static void msplat_record_gpu_error(id<MTLCommandBuffer> cb) {
++    if (cb.status != MTLCommandBufferStatusError) return;
++    std::lock_guard<std::mutex> lock(g_gpu_error_mutex);
++    if (!g_gpu_error.empty()) return;
++    NSString *d = cb.error.localizedDescription;
++    g_gpu_error = d ? std::string(d.UTF8String) : std::string("Metal command buffer failed");
++}
++static void msplat_watch_cb(id<MTLCommandBuffer> cb) {
++    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { msplat_record_gpu_error(done); }];
++}
++
+ // Per-stage profiling
+ static bool g_profile_stages = false;
+ static bool g_profile_stages_checked = false;
+@@ -63,13 +80,16 @@
+                     }
+                 }];
+             }
++            msplat_watch_cb(_currentCB);
+             [_currentCB commitAndContinue];
+         }
+     }
+     void syncCB() {
+         if (_currentCB) {
++            msplat_watch_cb(_currentCB);
+             [_currentCB commit];
+             [_currentCB waitUntilCompleted];
++            msplat_record_gpu_error(_currentCB);
+             [_currentCB release];
+             _currentCB = nil;
+         }
+@@ -162,6 +182,17 @@
+ 
+ // Explicit metallib path (set by Swift/Python wrappers before first use)
+ static char* g_metallib_path = NULL;
++
++extern "C" bool msplat_take_gpu_error(char* buf, int len) {
++    std::lock_guard<std::mutex> lock(g_gpu_error_mutex);
++    if (g_gpu_error.empty()) return false;
++    if (buf && len > 0) {
++        strncpy(buf, g_gpu_error.c_str(), (size_t)len - 1);
++        buf[len - 1] = 0;
++    }
++    g_gpu_error.clear();
++    return true;
++}
+ 
+ extern "C" void msplat_set_metallib_path(const char* path) {
+     free(g_metallib_path);

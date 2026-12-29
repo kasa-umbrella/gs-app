@@ -1,0 +1,510 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		30CDD709F5B4BD8888301CB9 /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE31989F7E77CD8BFAE29029 /* CaptureView.swift */; };
+		3F004F247D0625F14F3300B2 /* ARCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78423494E0D849C81150AEA /* ARCameraView.swift */; };
+		4471C57C888BDB6F119BA4BC /* LibraryMaintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA6E16B6C45F18E4347A9290 /* LibraryMaintenance.swift */; };
+		4670ED43024206B309A0BEC8 /* EditSceneSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10F4CAA71A30321FBE73B56A /* EditSceneSheet.swift */; };
+		5966038B789F256F601C2B53 /* SceneCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9B58331E4EF7FF5C0DF54DA /* SceneCard.swift */; };
+		73DDB2DF7DE5E76D1B9EA0EC /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 470242B1AFE7EFCB974B9BAB /* AppRouter.swift */; };
+		79F0BB0A36EAF95F9C352AD9 /* GSModel in Frameworks */ = {isa = PBXBuildFile; productRef = E1894B5435AF47CE0B2CC7F8 /* GSModel */; };
+		8F0FF5FFE1A9811D9F4C7706 /* SceneDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DAE31C41A13FF4E19200191 /* SceneDetailView.swift */; };
+		92DDCF8E2FF8C121D9556749 /* GSTraining in Frameworks */ = {isa = PBXBuildFile; productRef = 6C32D2EBC37A6C00A62FBCB1 /* GSTraining */; };
+		9EBF4C86EF26A2E2206C6F5C /* GSCapture in Frameworks */ = {isa = PBXBuildFile; productRef = 4EB439A339E9C060FD9769E3 /* GSCapture */; };
+		AD48714CFFD4B5BB52B95237 /* GSAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05AAF34635C5F0803C63EBD5 /* GSAppApp.swift */; };
+		ADC4B809DB6FEE40139F6E30 /* GSViewer in Frameworks */ = {isa = PBXBuildFile; productRef = 9ECBD32A7EBEF925BB7CBEC1 /* GSViewer */; };
+		B08BF3D18E9123701EE319FB /* CaptureFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE98874958C802F8A5D1B82 /* CaptureFlowView.swift */; };
+		B0E8FD5EBF6F33FCAC3FFF32 /* SceneImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54F23EAE591075C1C3F1DAA2 /* SceneImage.swift */; };
+		B29104650B900B026D53F19D /* TrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5839FBDF81D413DE9FC71CAE /* TrainingView.swift */; };
+		C859DA90F21A0DE4C85554BC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6CDA84F5BD4AEB3E5D094965 /* Assets.xcassets */; };
+		DB248CE04723CC0ADA7DF424 /* SceneActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA15F5FCDB38FF7AD309FBE7 /* SceneActions.swift */; };
+		F22448CE4CB6BE2AF8907FDA /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E6EE25D36E10AD17C8FB6A /* ReviewView.swift */; };
+		FA1CA2B6113771258DADF9A7 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AC081CD8D3DE78CA100920 /* LibraryView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		05AAF34635C5F0803C63EBD5 /* GSAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSAppApp.swift; sourceTree = "<group>"; };
+		0DAE31C41A13FF4E19200191 /* SceneDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDetailView.swift; sourceTree = "<group>"; };
+		10F4CAA71A30321FBE73B56A /* EditSceneSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSceneSheet.swift; sourceTree = "<group>"; };
+		470242B1AFE7EFCB974B9BAB /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		52E6EE25D36E10AD17C8FB6A /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
+		54F23EAE591075C1C3F1DAA2 /* SceneImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneImage.swift; sourceTree = "<group>"; };
+		5839FBDF81D413DE9FC71CAE /* TrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingView.swift; sourceTree = "<group>"; };
+		5BE98874958C802F8A5D1B82 /* CaptureFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureFlowView.swift; sourceTree = "<group>"; };
+		6CDA84F5BD4AEB3E5D094965 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C2871B4B74A39995B510ACCF /* GSApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GSApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C9AC081CD8D3DE78CA100920 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		C9B58331E4EF7FF5C0DF54DA /* SceneCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneCard.swift; sourceTree = "<group>"; };
+		D936899A7E052797B8BE618D /* GSKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GSKit; path = Packages/GSKit; sourceTree = SOURCE_ROOT; };
+		E78423494E0D849C81150AEA /* ARCameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARCameraView.swift; sourceTree = "<group>"; };
+		FA15F5FCDB38FF7AD309FBE7 /* SceneActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneActions.swift; sourceTree = "<group>"; };
+		FA6E16B6C45F18E4347A9290 /* LibraryMaintenance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMaintenance.swift; sourceTree = "<group>"; };
+		FE31989F7E77CD8BFAE29029 /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6CB784BA576B4965959E1DBF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				79F0BB0A36EAF95F9C352AD9 /* GSModel in Frameworks */,
+				9EBF4C86EF26A2E2206C6F5C /* GSCapture in Frameworks */,
+				92DDCF8E2FF8C121D9556749 /* GSTraining in Frameworks */,
+				ADC4B809DB6FEE40139F6E30 /* GSViewer in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0183ECE2EF57E6F3EC3AE3AC /* Capture */ = {
+			isa = PBXGroup;
+			children = (
+				E78423494E0D849C81150AEA /* ARCameraView.swift */,
+				5BE98874958C802F8A5D1B82 /* CaptureFlowView.swift */,
+				FE31989F7E77CD8BFAE29029 /* CaptureView.swift */,
+				52E6EE25D36E10AD17C8FB6A /* ReviewView.swift */,
+			);
+			path = Capture;
+			sourceTree = "<group>";
+		};
+		240FAF4ED6E27D6D9B839C1B /* Training */ = {
+			isa = PBXGroup;
+			children = (
+				5839FBDF81D413DE9FC71CAE /* TrainingView.swift */,
+			);
+			path = Training;
+			sourceTree = "<group>";
+		};
+		243B8F675B1F9AC55E0B5DD6 /* Edit */ = {
+			isa = PBXGroup;
+			children = (
+				10F4CAA71A30321FBE73B56A /* EditSceneSheet.swift */,
+			);
+			path = Edit;
+			sourceTree = "<group>";
+		};
+		340A0DD705C14DC75551D9C9 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				470242B1AFE7EFCB974B9BAB /* AppRouter.swift */,
+				FA6E16B6C45F18E4347A9290 /* LibraryMaintenance.swift */,
+				FA15F5FCDB38FF7AD309FBE7 /* SceneActions.swift */,
+				54F23EAE591075C1C3F1DAA2 /* SceneImage.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		3F308E4D2A69B93BF2EBFD81 = {
+			isa = PBXGroup;
+			children = (
+				A860276C892F8DC5C693085E /* GSApp */,
+				BC7ED8B1EAF11FCFCB70C99E /* Packages */,
+				5573A2E4089071F8527B8BBF /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5573A2E4089071F8527B8BBF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C2871B4B74A39995B510ACCF /* GSApp.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		762BFFB11335330F917DB3F7 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				0183ECE2EF57E6F3EC3AE3AC /* Capture */,
+				243B8F675B1F9AC55E0B5DD6 /* Edit */,
+				82CDE9033E32F6F40EB82F4F /* Library */,
+				240FAF4ED6E27D6D9B839C1B /* Training */,
+				E44DF4FC01C83D00CACA893B /* Viewer */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		82CDE9033E32F6F40EB82F4F /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				C9AC081CD8D3DE78CA100920 /* LibraryView.swift */,
+				C9B58331E4EF7FF5C0DF54DA /* SceneCard.swift */,
+			);
+			path = Library;
+			sourceTree = "<group>";
+		};
+		A860276C892F8DC5C693085E /* GSApp */ = {
+			isa = PBXGroup;
+			children = (
+				05AAF34635C5F0803C63EBD5 /* GSAppApp.swift */,
+				762BFFB11335330F917DB3F7 /* Features */,
+				B284E5292E69118645F6C888 /* Resources */,
+				340A0DD705C14DC75551D9C9 /* Shared */,
+			);
+			path = GSApp;
+			sourceTree = "<group>";
+		};
+		B284E5292E69118645F6C888 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6CDA84F5BD4AEB3E5D094965 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		BC7ED8B1EAF11FCFCB70C99E /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				D936899A7E052797B8BE618D /* GSKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		E44DF4FC01C83D00CACA893B /* Viewer */ = {
+			isa = PBXGroup;
+			children = (
+				0DAE31C41A13FF4E19200191 /* SceneDetailView.swift */,
+			);
+			path = Viewer;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CE52C1477A5537715631AF67 /* GSApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F8384795EA4D719DB622AD74 /* Build configuration list for PBXNativeTarget "GSApp" */;
+			buildPhases = (
+				ADCF2EB51B3F0F8543F0CF66 /* Sources */,
+				9079CA9EDA0296F137E5D2B4 /* Resources */,
+				6CB784BA576B4965959E1DBF /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GSApp;
+			packageProductDependencies = (
+				E1894B5435AF47CE0B2CC7F8 /* GSModel */,
+				4EB439A339E9C060FD9769E3 /* GSCapture */,
+				6C32D2EBC37A6C00A62FBCB1 /* GSTraining */,
+				9ECBD32A7EBEF925BB7CBEC1 /* GSViewer */,
+			);
+			productName = GSApp;
+			productReference = C2871B4B74A39995B510ACCF /* GSApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7CE4B5FE6679631B1DD25043 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					CE52C1477A5537715631AF67 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D22324D703123566CBC502D1 /* Build configuration list for PBXProject "GSApp" */;
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				ja,
+			);
+			mainGroup = 3F308E4D2A69B93BF2EBFD81;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				703BBC5E41A426450189EA47 /* XCLocalSwiftPackageReference "Packages/GSKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5573A2E4089071F8527B8BBF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CE52C1477A5537715631AF67 /* GSApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9079CA9EDA0296F137E5D2B4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C859DA90F21A0DE4C85554BC /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		ADCF2EB51B3F0F8543F0CF66 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3F004F247D0625F14F3300B2 /* ARCameraView.swift in Sources */,
+				73DDB2DF7DE5E76D1B9EA0EC /* AppRouter.swift in Sources */,
+				B08BF3D18E9123701EE319FB /* CaptureFlowView.swift in Sources */,
+				30CDD709F5B4BD8888301CB9 /* CaptureView.swift in Sources */,
+				4670ED43024206B309A0BEC8 /* EditSceneSheet.swift in Sources */,
+				AD48714CFFD4B5BB52B95237 /* GSAppApp.swift in Sources */,
+				4471C57C888BDB6F119BA4BC /* LibraryMaintenance.swift in Sources */,
+				FA1CA2B6113771258DADF9A7 /* LibraryView.swift in Sources */,
+				F22448CE4CB6BE2AF8907FDA /* ReviewView.swift in Sources */,
+				DB248CE04723CC0ADA7DF424 /* SceneActions.swift in Sources */,
+				5966038B789F256F601C2B53 /* SceneCard.swift in Sources */,
+				8F0FF5FFE1A9811D9F4C7706 /* SceneDetailView.swift in Sources */,
+				B0E8FD5EBF6F33FCAC3FFF32 /* SceneImage.swift in Sources */,
+				B29104650B900B026D53F19D /* TrainingView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		869D5C6FA0C68AA446FFD9E4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		E63EFD2383B5D44EF3762841 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F02116B91FB06B8F5B89AB0A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = GSApp/GSApp.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = NNUT82JJLZ;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GS;
+				INFOPLIST_KEY_NSCameraUsageDescription = "周りを撮影してGSを作るためにカメラを使います。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kasa-umbrella.gsapp";
+				PRODUCT_NAME = GSApp;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F26EA858E7262700B9B11F7F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = GSApp/GSApp.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = NNUT82JJLZ;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GS;
+				INFOPLIST_KEY_NSCameraUsageDescription = "周りを撮影してGSを作るためにカメラを使います。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kasa-umbrella.gsapp";
+				PRODUCT_NAME = GSApp;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D22324D703123566CBC502D1 /* Build configuration list for PBXProject "GSApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E63EFD2383B5D44EF3762841 /* Debug */,
+				869D5C6FA0C68AA446FFD9E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F8384795EA4D719DB622AD74 /* Build configuration list for PBXNativeTarget "GSApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F02116B91FB06B8F5B89AB0A /* Debug */,
+				F26EA858E7262700B9B11F7F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		703BBC5E41A426450189EA47 /* XCLocalSwiftPackageReference "Packages/GSKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GSKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4EB439A339E9C060FD9769E3 /* GSCapture */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GSCapture;
+		};
+		6C32D2EBC37A6C00A62FBCB1 /* GSTraining */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GSTraining;
+		};
+		9ECBD32A7EBEF925BB7CBEC1 /* GSViewer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GSViewer;
+		};
+		E1894B5435AF47CE0B2CC7F8 /* GSModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GSModel;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7CE4B5FE6679631B1DD25043 /* Project object */;
+}
