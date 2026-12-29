@@ -53,7 +53,7 @@ GS_TEST_CAPTURE=/path/to/capture swift test
 | `Packages/GSKit/Sources/GSCapture` | ARKitの撮影、`transforms.json` と `points3D.ply` の書き出し |
 | `Packages/GSKit/Sources/GSTraining` | 学習の進行、中断と再開、プリセット |
 | `Packages/GSKit/Sources/MsplatBridge` | msplatのC APIを呼び、例外とGPUのエラーをNSErrorにする |
-| `Packages/GSKit/Sources/GSViewer` | MetalSplatterでの表示とカメラ操作 |
+| `Packages/GSKit/Sources/GSViewer` | MetalSplatterでの表示（GSと点群）とカメラ操作 |
 | `Vendor/msplat` | msplat（submodule） |
 | `patches/msplat-gpu-error.patch` | コマンドバッファの失敗を記録し、`msplat_take_gpu_error` で取り出せるようにするパッチ |
 | `patches/msplat-evidence-prune.patch` | InstantGSの「証拠にもとづく枝刈り」を足すパッチ |
