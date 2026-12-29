@@ -1,0 +1,3 @@
+[submodule "Vendor/msplat"]
+	path = Vendor/msplat
+	url = https://github.com/rayanht/msplat
