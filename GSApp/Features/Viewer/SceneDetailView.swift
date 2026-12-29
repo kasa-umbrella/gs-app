@@ -22,6 +22,10 @@ struct SceneDetailView: View {
 
     private var scene: GaussianScene? { matches.first }
     private var sceneURL: URL { SceneStore.shared.sceneURL(sceneID) }
+    private var pointsURL: URL { SceneStore.shared.pointsURL(sceneID) }
+    private var hasPointCloud: Bool {
+        scene?.hasCaptureData == true && FileManager.default.fileExists(atPath: pointsURL.path(percentEncoded: false))
+    }
 
     var body: some View {
         ZStack {
@@ -35,6 +39,12 @@ struct SceneDetailView: View {
                     ProgressView().controlSize(.large)
                 }
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let viewer, hasPointCloud { ContentPicker(viewer: viewer) }
+        }
+        .onChange(of: hasPointCloud) { _, hasPointCloud in
+            if !hasPointCloud { viewer?.content = .gaussians }
         }
         .navigationTitle(scene?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -69,6 +79,22 @@ struct SceneDetailView: View {
 
     private func makeViewer() {
         guard viewer == nil, let scene else { return }
-        viewer = SplatViewerModel(sceneURL: sceneURL, initialPose: scene.initialPose, orbitCenter: scene.orbitCenterVector)
+        viewer = SplatViewerModel(sceneURL: sceneURL, pointsURL: pointsURL,
+                                  initialPose: scene.initialPose, orbitCenter: scene.orbitCenterVector)
+    }
+}
+
+private struct ContentPicker: View {
+    @Bindable var viewer: SplatViewerModel
+
+    var body: some View {
+        Picker("表示", selection: $viewer.content) {
+            Text("GS").tag(ViewerContent.gaussians)
+            Text("点群").tag(ViewerContent.points)
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 180)
+        .glassEffect(in: .capsule)
+        .padding(.bottom, 12)
     }
 }

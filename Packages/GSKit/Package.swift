@@ -52,6 +52,11 @@ let package = Package(
         ),
         .testTarget(name: "GSModelTests", dependencies: ["GSModel"]),
         .testTarget(name: "GSCaptureTests", dependencies: ["GSCapture"]),
+        .testTarget(name: "GSViewerTests", dependencies: [
+            "GSViewer", "GSCapture", "GSModel",
+            .product(name: "MetalSplatter", package: "MetalSplatter"),
+            .product(name: "SplatIO", package: "MetalSplatter"),
+        ]),
         .testTarget(name: "GSTrainingTests", dependencies: [
             "GSTraining", "GSCapture", "GSModel", "GSViewer",
             .product(name: "SplatIO", package: "MetalSplatter"),

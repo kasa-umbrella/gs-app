@@ -6,17 +6,39 @@ import Observation
 import SplatIO
 import simd
 
-/// State of a viewer: the camera, and whether the scene has loaded.
+/// What the viewer draws.
+public enum ViewerContent: Sendable, Hashable {
+    /// The trained scene.
+    case gaussians
+    /// The LiDAR point cloud that training started from.
+    case points
+}
+
+/// State of a viewer: the camera, what it shows, and whether that has loaded.
 @MainActor
 @Observable
 public final class SplatViewerModel {
     public var camera: OrbitCamera
-    public private(set) var isLoaded = false
-    public private(set) var loadError: String?
+    public var content: ViewerContent = .gaussians
     public let sceneURL: URL
+    public let pointsURL: URL
+    private var states: [ViewerContent: LoadState] = [:]
 
-    public init(sceneURL: URL, initialPose: CameraPose?, orbitCenter: SIMD3<Float>?) {
+    enum LoadState: Equatable {
+        case loaded
+        case failed(String)
+    }
+
+    /// Whether the content shown now has loaded.
+    public var isLoaded: Bool { states[content] == .loaded }
+    /// Why the content shown now could not be loaded.
+    public var loadError: String? {
+        if case .failed(let message) = states[content] { message } else { nil }
+    }
+
+    public init(sceneURL: URL, pointsURL: URL, initialPose: CameraPose?, orbitCenter: SIMD3<Float>?) {
         self.sceneURL = sceneURL
+        self.pointsURL = pointsURL
         if let initialPose {
             camera = OrbitCamera(pose: initialPose, target: orbitCenter)
         } else {
@@ -28,8 +50,7 @@ public final class SplatViewerModel {
     /// The viewpoint shown now, for "今の視点にする".
     public var currentPose: CameraPose { camera.pose }
 
-    func markLoaded() { isLoaded = true }
-    func markFailed(_ message: String) { loadError = message }
+    func setState(_ state: LoadState?, for content: ViewerContent) { states[content] = state }
 }
 
 /// Loads a scene.ply into MetalSplatter.
@@ -45,12 +66,15 @@ import MetalKit
 import SwiftUI
 import UIKit
 
-/// Shows a scene.ply. One finger orbits, pinch zooms, two fingers pan.
+/// Shows a scene.ply or its point cloud. One finger orbits, pinch zooms, two fingers pan.
 public struct SplatViewer: UIViewRepresentable {
     let model: SplatViewerModel
+    /// Read in `init` so that the enclosing view updates this one when it changes.
+    private let content: ViewerContent
 
     public init(model: SplatViewerModel) {
         self.model = model
+        content = model.content
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator(model: model) }
@@ -67,7 +91,9 @@ public struct SplatViewer: UIViewRepresentable {
         return view
     }
 
-    public func updateUIView(_ view: MTKView, context: Context) {}
+    public func updateUIView(_ view: MTKView, context: Context) {
+        context.coordinator.show(content)
+    }
 
     public static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
         view.delegate = nil
@@ -78,6 +104,9 @@ public struct SplatViewer: UIViewRepresentable {
     public final class Coordinator: NSObject, MTKViewDelegate {
         let model: SplatViewerModel
         private var renderer: SplatRenderer?
+        private var content: ViewerContent = .gaussians
+        private var chunks: [ViewerContent: ChunkID] = [:]
+        private var loading: Set<ViewerContent> = []
         private var commandQueue: MTLCommandQueue?
         private var drawableSize: CGSize = .zero
         private let inFlight = DispatchSemaphore(value: 3)
@@ -104,19 +133,59 @@ public struct SplatViewer: UIViewRepresentable {
                 view.addGestureRecognizer(recognizer)
             }
 
-            let colorFormat = view.colorPixelFormat, depthFormat = view.depthStencilPixelFormat
-            let url = model.sceneURL
-            Task { [weak self] in
-                do {
-                    let renderer = try SplatRenderer(device: device, colorFormat: colorFormat, depthFormat: depthFormat,
-                                                     sampleCount: 1, maxViewCount: 1, maxSimultaneousRenders: 3)
-                    let chunk = try await SplatSceneLoader.loadChunk(url: url, device: device)
-                    await renderer.addChunk(chunk)
-                    self?.renderer = renderer
-                    self?.model.markLoaded()
-                } catch {
-                    self?.model.markFailed(error.localizedDescription)
+            do {
+                renderer = try SplatRenderer(device: device, colorFormat: view.colorPixelFormat,
+                                             depthFormat: view.depthStencilPixelFormat,
+                                             sampleCount: 1, maxViewCount: 1, maxSimultaneousRenders: 3)
+                load(.gaussians)
+            } catch {
+                // Deferred because this runs during a SwiftUI update, which must not change the model.
+                Task { [model] in
+                    model.setState(.failed(error.localizedDescription), for: .gaussians)
+                    model.setState(.failed(error.localizedDescription), for: .points)
                 }
+            }
+        }
+
+        /// Switches what is drawn. The point cloud is loaded the first time it is shown;
+        /// after a failure, showing it again retries.
+        func show(_ newContent: ViewerContent) {
+            guard newContent != content else { return }
+            content = newContent
+            if chunks[newContent] == nil { load(newContent) }
+            Task { await updateVisibility() }
+        }
+
+        private func load(_ target: ViewerContent) {
+            guard let renderer, loading.insert(target).inserted else { return }
+            let url = target == .gaussians ? model.sceneURL : model.pointsURL
+            Task { [weak self] in
+                // Cleared here because `show` runs during a SwiftUI update, which must not change the model.
+                self?.model.setState(nil, for: target)
+                do {
+                    let chunk = switch target {
+                    case .gaussians: try await SplatSceneLoader.loadChunk(url: url, device: renderer.device)
+                    case .points: try await PointCloudLoader.loadChunk(url: url, device: renderer.device)
+                    }
+                    let id = await renderer.addChunk(chunk, enabled: false)
+                    self?.chunks[target] = id
+                    await self?.updateVisibility()
+                    self?.model.setState(.loaded, for: target)
+                } catch {
+                    self?.model.setState(.failed(error.localizedDescription), for: target)
+                }
+                self?.loading.remove(target)
+            }
+        }
+
+        /// Draws only the chunk of the current content. Repeats if the content changes while waiting for the renderer.
+        private func updateVisibility() async {
+            guard let renderer else { return }
+            var applied: ViewerContent?
+            while applied != content {
+                let target = content
+                for (key, id) in chunks { await renderer.setChunkEnabled(id, enabled: key == target) }
+                applied = target
             }
         }
 
@@ -146,7 +215,8 @@ public struct SplatViewer: UIViewRepresentable {
         }
 
         public func draw(in view: MTKView) {
-            guard let renderer, renderer.isReadyToRender, let commandQueue,
+            // Without chunks, `render` would block the main thread waiting for a sort.
+            guard let renderer, !chunks.isEmpty, renderer.isReadyToRender, let commandQueue,
                   let drawable = view.currentDrawable, drawableSize.width > 0 else { return }
             _ = inFlight.wait(timeout: .distantFuture)
             guard let commandBuffer = commandQueue.makeCommandBuffer() else {
