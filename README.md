@@ -56,8 +56,31 @@ GS_TEST_CAPTURE=/path/to/capture swift test
 | `Packages/GSKit/Sources/GSViewer` | MetalSplatterでの表示とカメラ操作 |
 | `Vendor/msplat` | msplat（submodule） |
 | `patches/msplat-gpu-error.patch` | コマンドバッファの失敗を記録し、`msplat_take_gpu_error` で取り出せるようにするパッチ |
+| `patches/msplat-evidence-prune.patch` | InstantGSの「証拠にもとづく枝刈り」を足すパッチ |
+| `scripts/bench-msplat.sh` | 学習の時間、粒の数、画質をMacで測る |
 
 設計は「GSアプリ 設計書」にある。
+
+## InstantGSの枝刈り
+
+[InstantGS](https://github.com/jonggul2/InstantGS)（[論文](https://arxiv.org/abs/2612.29510)）の手法のうち、
+消しても画質が落ちにくい粒を選んで消す部分をmsplatに実装している。初期状態はオフで、
+Xcodeのスキームの Arguments Passed On Launch に `-evidencePruning YES` を足すとオンになる。
+
+粒の分割が終わったあとに25%ずつ消す（速さ優先は500回目、標準ときれいは1000回目と1200回目）。
+Macでの比較は次のとおり。8枚に1枚を学習から外し、その写真で画質を測る。
+
+```sh
+scripts/bench-msplat.sh /path/to/capture standard
+```
+
+gardenの写真40枚、Apple M5での結果（オフ → オン。速さ優先と標準は3回の平均、きれいは1回）。
+
+| 設定 | 学習時間 | 粒の数 | PSNR | SSIM |
+| --- | --- | --- | --- | --- |
+| 速さ優先 | 3.67秒 → 3.47秒 | 14.3万 → 10.7万 | 23.04 → 22.84 | 0.759 → 0.753 |
+| 標準 | 9.00秒 → 7.67秒 | 23.3万 → 13.1万 | 24.00 → 23.89 | 0.790 → 0.789 |
+| きれい | 14.67秒 → 13.01秒 | 26.6万 → 15.0万 | 22.66 → 22.51 | 0.696 → 0.687 |
 
 ## ライセンス
 
