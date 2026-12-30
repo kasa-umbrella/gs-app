@@ -113,6 +113,22 @@ public enum PointCloudPLY {
         return data
     }
 
+    /// Adds points to the end of a file made by `encode`.
+    public static func appending(_ points: [ColoredPoint], to ply: Data) throws -> Data {
+        let end = Data("end_header\n".utf8)
+        let prefix = "element vertex "
+        guard let headerEnd = ply.range(of: end)?.upperBound,
+              let line = String(decoding: ply[..<headerEnd], as: UTF8.self).split(separator: "\n").first(where: { $0.hasPrefix(prefix) }),
+              let count = Int(line.dropFirst(prefix.count)),
+              ply.distance(from: headerEnd, to: ply.endIndex) == count * 15
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let added = encode(points)
+        let addedBody = added[added.range(of: end)!.upperBound...]
+        let header = String(decoding: ply[..<headerEnd], as: UTF8.self)
+            .replacingOccurrences(of: line, with: "\(prefix)\(count + points.count)")
+        return Data(header.utf8) + ply[headerEnd...] + addedBody
+    }
+
     public static func write(_ points: [ColoredPoint], to url: URL) throws {
         try SceneStore.write(encode(points), to: url)
     }

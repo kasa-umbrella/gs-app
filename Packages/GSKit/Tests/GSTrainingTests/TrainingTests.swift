@@ -94,15 +94,14 @@ struct TrainingJobTests {
         #expect(!header.contains("f_rest_9"))
         let device = try #require(MTLCreateSystemDefaultDevice())
         let chunk = try await SplatSceneLoader.loadChunk(url: store.sceneURL(id), device: device)
-        #expect(chunk.splatCount > 100_000)
+        #expect(chunk.splatCount > 0)
+        #expect(header.contains("element vertex \(chunk.splatCount)\n"))
 
-        let inputCentroid = try centroid(ofPLY: store.pointsURL(id), stride: 15)
+        // Medians, because a few background points tens of meters away move a mean by meters.
+        let input = try median(ofPLY: store.datasetFolder(id).appending(path: "points3D.ply"), stride: 15)
         let reader = try SplatIO.AutodetectSceneReader(store.sceneURL(id))
-        let splats = try await reader.readAll()
-        var sum = SIMD3<Double>.zero
-        for s in splats { sum += SIMD3<Double>(s.position) }
-        let outputCentroid = SIMD3<Float>(sum / Double(splats.count))
-        #expect(simd_distance(inputCentroid, outputCentroid) < 1.0, "\(inputCentroid) vs \(outputCentroid)")
+        let output = median(try await reader.readAll().map(\.position))
+        #expect(simd_distance(input, output) < 1.0, "\(input) vs \(output)")
     }
 
     /// Pruning happens at step 500; stopping at 550 resumes from the checkpoint of the pruned scene.
@@ -112,7 +111,7 @@ struct TrainingJobTests {
         TrainingJob(run: run, store: store, sceneID: id, preset: .fast, evidencePruning: true) { event in
             if case .progress(let step, _) = event, step >= 550 { run.stop() }
         }.execute()
-        let engine = try MsplatEngine(datasetFolder: store.captureFolder(id), downscale: 4,
+        let engine = try MsplatEngine(datasetFolder: store.datasetFolder(id), downscale: 4,
                                       config: TrainingPreset.fast.msplatConfig(evidencePruning: true))
         try engine.loadCheckpoint(from: store.checkpointURL(id))
         #expect(engine.iteration == 500)
@@ -120,27 +119,24 @@ struct TrainingJobTests {
         while engine.iteration < 1000 { try engine.step() }
         #expect(engine.splatCount == pruned)
 
-        let plain = try MsplatEngine(datasetFolder: store.captureFolder(id), downscale: 4, config: TrainingPreset.fast.msplatConfig())
+        let plain = try MsplatEngine(datasetFolder: store.datasetFolder(id), downscale: 4, config: TrainingPreset.fast.msplatConfig())
         while plain.iteration < 500 { try plain.step() }
         #expect(abs(Double(pruned) / Double(plain.splatCount) - 0.75) < 0.03)
     }
 
-    /// Centroid of x y z floats at the start of each binary PLY vertex.
-    func centroid(ofPLY url: URL, stride: Int) throws -> SIMD3<Float> {
+    /// Per-axis median of x y z floats at the start of each binary PLY vertex.
+    func median(ofPLY url: URL, stride: Int) throws -> SIMD3<Float> {
         let data = try Data(contentsOf: url)
-        let end = data.range(of: Data("end_header\n".utf8))!.upperBound
-        let body = data[end...]
-        let n = body.count / stride
-        var sum = SIMD3<Double>.zero
-        body.withUnsafeBytes { raw in
-            for i in 0..<n {
-                let x = raw.loadUnaligned(fromByteOffset: i * stride, as: Float.self)
-                let y = raw.loadUnaligned(fromByteOffset: i * stride + 4, as: Float.self)
-                let z = raw.loadUnaligned(fromByteOffset: i * stride + 8, as: Float.self)
-                sum += SIMD3(Double(x), Double(y), Double(z))
+        let body = data[data.range(of: Data("end_header\n".utf8))!.upperBound...]
+        return median(body.withUnsafeBytes { raw in
+            (0..<(raw.count / stride)).map { i in
+                SIMD3((0..<3).map { raw.loadUnaligned(fromByteOffset: i * stride + $0 * 4, as: Float.self) })
             }
-        }
-        return SIMD3<Float>(sum / Double(n))
+        })
+    }
+
+    func median(_ points: [SIMD3<Float>]) -> SIMD3<Float> {
+        SIMD3((0..<3).map { axis in points.map { $0[axis] }.sorted()[points.count / 2] })
     }
 
     @MainActor

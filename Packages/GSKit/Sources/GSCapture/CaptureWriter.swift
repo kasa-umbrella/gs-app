@@ -35,16 +35,42 @@ public final class CaptureWriter {
     /// Builds `points3D.ply` from the saved depth. Returns the number of points.
     @discardableResult
     public static func buildPointCloud(store: SceneStore, sceneID: UUID, builder: PointCloudBuilder = PointCloudBuilder()) throws -> Int {
-        let folder = store.depthFolder(sceneID)
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
-            .filter { $0.hasSuffix(".depth") && !$0.hasPrefix(".") }
-            .sorted()
-        let frames = names.lazy.compactMap { name in
-            try? DepthFrame(data: Data(contentsOf: folder.appending(path: name)))
-        }
-        let points = builder.build(frames: frames)
+        let points = builder.build(frames: depthFrames(try depthFiles(store: store, sceneID: sceneID)))
         try PointCloudPLY.write(points, to: store.pointsURL(sceneID))
         return points.count
+    }
+
+    /// Writes the dataset msplat trains on: the capture's photos, and its points plus background points.
+    /// `capture/` is left as it is, so the point cloud view shows only what LiDAR measured.
+    public static func buildTrainingDataset(store: SceneStore, sceneID: UUID,
+                                            background: BackgroundPointBuilder = BackgroundPointBuilder()) throws {
+        let folder = store.datasetFolder(sceneID)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Captures without depth train on the points they have.
+        let files = (try? depthFiles(store: store, sceneID: sceneID)) ?? []
+        let points = background.build(frames: depthFrames(files), frameCount: files.count)
+        let ply = try PointCloudPLY.appending(points, to: Data(contentsOf: store.pointsURL(sceneID)))
+
+        var transforms = try TransformsFile.read(from: store.transformsURL(sceneID))
+        let capture = store.captureFolder(sceneID)
+        for i in transforms.frames.indices {
+            transforms.frames[i].filePath = capture.appending(path: transforms.frames[i].filePath).path(percentEncoded: false)
+        }
+        try SceneStore.write(ply, to: folder.appending(path: transforms.plyFilePath))
+        try transforms.write(to: folder.appending(path: "transforms.json"))
+    }
+
+    private static func depthFiles(store: SceneStore, sceneID: UUID) throws -> [URL] {
+        let folder = store.depthFolder(sceneID)
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+            .filter { $0.hasSuffix(".depth") && !$0.hasPrefix(".") }
+            .sorted()
+            .map { folder.appending(path: $0) }
+    }
+
+    /// Reads frames one at a time, skipping files that cannot be read.
+    private static func depthFrames(_ files: [URL]) -> some Sequence<DepthFrame> {
+        files.lazy.compactMap { try? DepthFrame(data: Data(contentsOf: $0)) }
     }
 
     /// Number of photos listed in `transforms.json`, or 0 if it is missing.

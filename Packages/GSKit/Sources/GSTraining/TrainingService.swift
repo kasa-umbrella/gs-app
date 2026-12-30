@@ -213,6 +213,8 @@ struct TrainingJob: Sendable {
     private func train() throws {
         let id = sceneID
         try store.ensureTrainingFolder(id)
+        try CaptureWriter.buildTrainingDataset(store: store, sceneID: id)
+        try checkStop()
         let checkpoint = store.checkpointURL(id)
         let engine = try makeEngine(resumingFrom: checkpoint)
         try checkStop()
@@ -271,7 +273,7 @@ struct TrainingJob: Sendable {
     }
 
     private func makeEngine(resumingFrom checkpoint: URL) throws -> MsplatEngine {
-        let make = { try MsplatEngine(datasetFolder: store.captureFolder(sceneID), downscale: preset.downscale,
+        let make = { try MsplatEngine(datasetFolder: store.datasetFolder(sceneID), downscale: preset.downscale,
                                       config: preset.msplatConfig(evidencePruning: evidencePruning)) }
         let engine = try make()
         guard FileManager.default.fileExists(atPath: checkpoint.path(percentEncoded: false)) else { return engine }
