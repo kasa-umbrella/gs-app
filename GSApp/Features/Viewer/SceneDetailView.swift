@@ -3,6 +3,7 @@ import GSTraining
 import GSViewer
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct SceneDetailView: View {
     let sceneID: UUID
@@ -61,6 +62,7 @@ struct SceneDetailView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .background(SwipeBackDisabler())
         .onAppear(perform: makeViewer)
         .sheet(isPresented: $isEditing) {
             if let scene, let viewer {
@@ -96,5 +98,34 @@ private struct ContentPicker: View {
         .frame(width: 180)
         .glassEffect(in: .capsule)
         .padding(.bottom, 12)
+    }
+}
+
+/// Turns off swiping back while the enclosing screen is shown, because the swipe conflicts with orbiting the scene.
+/// The back button keeps working.
+private struct SwipeBackDisabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        /// Kept because `navigationController` may already be nil when the screen is popped.
+        private weak var navigation: UINavigationController?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigation = navigationController
+            setSwipeBack(enabled: false)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            setSwipeBack(enabled: true)
+        }
+
+        private func setSwipeBack(enabled: Bool) {
+            navigation?.interactivePopGestureRecognizer?.isEnabled = enabled
+            navigation?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+        }
     }
 }
