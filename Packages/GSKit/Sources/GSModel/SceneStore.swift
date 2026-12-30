@@ -33,6 +33,8 @@ public struct SceneStore: Sendable {
     public func transformsURL(_ id: UUID) -> URL { captureFolder(id).appending(path: "transforms.json") }
     public func pointsURL(_ id: UUID) -> URL { captureFolder(id).appending(path: "points3D.ply") }
     public func trainingFolder(_ id: UUID) -> URL { folder(id).appending(path: "training", directoryHint: .isDirectory) }
+    /// What msplat reads. Written again each time training starts.
+    public func datasetFolder(_ id: UUID) -> URL { trainingFolder(id).appending(path: "dataset", directoryHint: .isDirectory) }
     public func checkpointURL(_ id: UUID) -> URL { trainingFolder(id).appending(path: "checkpoint.msplat") }
     public func previewURL(_ id: UUID) -> URL { trainingFolder(id).appending(path: "preview.jpg") }
     public func sceneURL(_ id: UUID) -> URL { folder(id).appending(path: "scene.ply") }

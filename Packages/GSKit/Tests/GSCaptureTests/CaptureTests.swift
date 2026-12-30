@@ -56,6 +56,31 @@ struct CaptureFormatTests {
         #expect(points.count > 5)
     }
 
+    @Test func backgroundPointsStartBeyondLidar() {
+        // Left half is a wall at 1 m, right half has nothing in range.
+        var frame = planeFrame(distance: 1)
+        for i in frame.depth.indices where i % frame.width >= frame.width / 2 { frame.depth[i] = 6 }
+        var builder = BackgroundPointBuilder()
+        builder.maxPoints = 1000
+        let points = builder.build(frames: [frame], frameCount: 1)
+        #expect(points.count == 500)
+        #expect(points.allSatisfy { $0.position.x > 0 && (-40.01 ... -3.99).contains($0.position.z) && $0.color == SIMD3(200, 200, 200) })
+        #expect(points == builder.build(frames: [frame], frameCount: 1))
+    }
+
+    @Test func nearbyLowConfidenceIsNotBackground() {
+        var frame = planeFrame(distance: 1)
+        frame.confidence = frame.confidence.map { _ in 0 }
+        #expect(BackgroundPointBuilder().build(frames: [frame], frameCount: 1).isEmpty)
+    }
+
+    @Test func appendingToPLYEqualsEncodingTogether() throws {
+        let a = [ColoredPoint(position: SIMD3(1, 2, 3), color: SIMD3(4, 5, 6))]
+        let b = [ColoredPoint(position: SIMD3(7, 8, 9), color: SIMD3(1, 2, 3)), ColoredPoint(position: .zero, color: .zero)]
+        #expect(try PointCloudPLY.appending(b, to: PointCloudPLY.encode(a)) == PointCloudPLY.encode(a + b))
+        #expect(throws: (any Error).self) { try PointCloudPLY.appending(b, to: PointCloudPLY.encode(a).dropLast()) }
+    }
+
     @Test func plyHeaderMatchesMsplatInput() {
         let data = PointCloudPLY.encode([ColoredPoint(position: SIMD3(1, 2, 3), color: SIMD3(4, 5, 6))])
         let text = String(decoding: data.prefix(200), as: UTF8.self)
@@ -118,5 +143,16 @@ struct CaptureFormatTests {
         let count = try CaptureWriter.buildPointCloud(store: store, sceneID: id)
         #expect(count > 0)
         #expect(FileManager.default.fileExists(atPath: store.pointsURL(id).path(percentEncoded: false)))
+
+        // The training dataset points at the same photos and leaves the capture untouched.
+        let points = try Data(contentsOf: store.pointsURL(id))
+        try FileManager.default.removeItem(at: store.depthFolder(id))
+        try CaptureWriter.buildTrainingDataset(store: store, sceneID: id)
+        let dataset = store.datasetFolder(id)
+        let transforms = try TransformsFile.read(from: dataset.appending(path: "transforms.json"))
+        #expect(transforms.frames.count == 3)
+        #expect(transforms.frames.allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
+        #expect(try Data(contentsOf: dataset.appending(path: transforms.plyFilePath)) == points)
+        #expect(try Data(contentsOf: store.pointsURL(id)) == points)
     }
 }

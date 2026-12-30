@@ -61,6 +61,12 @@ GS_TEST_CAPTURE=/path/to/capture swift test
 
 設計は「GSアプリ 設計書」にある。
 
+## 遠景の初期点
+
+LiDARの点は4mまでしか使わないので、そのままだと遠くの建物や空に初期点がなく、手前の粒が引き伸ばされて背景が前に出てくる。
+学習を始めるとき、4mより遠い画素の方向に4〜40mの点を足したデータセットを `training/dataset/` に作り、msplatに渡す。
+`capture/` の `points3D.ply` は変えないので、点群表示に出るのはLiDARで測った点だけになる。
+
 ## InstantGSの枝刈り
 
 [InstantGS](https://github.com/jonggul2/InstantGS)（[論文](https://arxiv.org/abs/2612.29510)）の手法のうち、
