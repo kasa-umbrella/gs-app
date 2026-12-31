@@ -20,8 +20,8 @@ public struct FrameSelector: Sendable {
         self.keptCount = keptCount
     }
 
-    /// Returns true if this frame should be saved. Call for every frame with normal tracking.
-    public mutating func consider(_ transform: simd_float4x4, time: TimeInterval) -> Bool {
+    /// Returns true if a photo is needed here and this frame may become it. Call for every frame with normal tracking.
+    public mutating func isCandidate(_ transform: simd_float4x4, time: TimeInterval) -> Bool {
         defer { previous = (transform, time) }
         guard keptCount < maxFrames else { return false }
         if let previous, time > previous.time {
@@ -35,9 +35,13 @@ public struct FrameSelector: Sendable {
                 return false
             }
         }
+        return true
+    }
+
+    /// Records that the frame taken at `transform` was kept.
+    public mutating func keep(_ transform: simd_float4x4) {
         lastKept = transform
         keptCount += 1
-        return true
     }
 
     static func distance(_ a: simd_float4x4, _ b: simd_float4x4) -> Float {
@@ -57,15 +61,19 @@ public struct FrameSelector: Sendable {
     }
 }
 
-/// Which side around the orbit center still has no photos.
+/// What to do to get the photos that are still missing.
 public enum CoverageHint: Sendable, Equatable {
+    /// Which side around the orbit center still has no photos.
     case left
     case right
+    /// The view is blurred, plain or too dark, so no photo is being taken.
+    case unclear
 
     public var message: String {
         switch self {
         case .left: "左側がまだ撮れていません"
         case .right: "右側がまだ撮れていません"
+        case .unclear: "はっきり写っていません"
         }
     }
 }

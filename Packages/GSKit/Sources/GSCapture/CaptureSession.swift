@@ -59,6 +59,8 @@ public final class CaptureSession {
         }) {
             configuration.videoFormat = format
         }
+        // The last capture may have left the camera locked.
+        CameraLock.unlock()
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
@@ -66,6 +68,7 @@ public final class CaptureSession {
     public func stop() async {
         session.pause()
         await processor.drain()
+        CameraLock.unlock()
     }
 
     /// Stops capturing and builds the initial point cloud. Returns the number of photos.
@@ -95,7 +98,9 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
     var onUpdate: (@Sendable (Update) -> Void)?
 
     // Touched only on `queue`.
-    private var selector = FrameSelector()
+    private var gate = StartGate()
+    private var picker: FramePicker<SaveJob>
+    private var isUnclear = false
     private var coverage: CoverageTracker?
     private var paused = false
     private var writing = false
@@ -104,12 +109,18 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
 
     init(writer: CaptureWriter) {
         self.writer = writer
-        super.init()
+        var selector = FrameSelector()
         selector.maxFrames = CaptureSession.maximumFrames
+        picker = FramePicker(selector: selector)
+        super.init()
     }
 
     func setPaused(_ value: Bool) {
-        queue.async { self.paused = value }
+        queue.async {
+            self.paused = value
+            self.picker.reset()
+            self.isUnclear = false
+        }
     }
 
     func drain() async {
@@ -125,7 +136,15 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         guard !stopped else { return }
         let camera = frame.camera
         let transform = camera.transform
-        guard case .normal = camera.trackingState, let sceneDepth = frame.sceneDepth else { return }
+        let isTracking = if case .normal = camera.trackingState { true } else { false }
+        if !gate.isOpen {
+            guard gate.update(isTracking: isTracking, isAdjustingExposure: CameraLock.isAdjusting, time: frame.timestamp) else { return }
+            CameraLock.lock()
+        }
+        guard isTracking, let sceneDepth = frame.sceneDepth else {
+            picker.reset()
+            return
+        }
 
         if coverage == nil, let center = Self.centerPoint(frame: frame, depth: sceneDepth) {
             coverage = CoverageTracker(center: center)
@@ -135,24 +154,39 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         if frame.timestamp - lastHintTime > 0.25, coverage != nil {
             lastHintTime = frame.timestamp
             let hint = coverage?.hint(cameraToWorld: transform)
-            onUpdate?(.hint(hint))
+            onUpdate?(.hint(isUnclear ? .unclear : hint))
         }
 
         guard !paused, !writing, coverage != nil else { return }
-        guard selector.consider(transform, time: frame.timestamp) else { return }
+        let picked = picker.add(transform, time: frame.timestamp) {
+            Self.sharpness(frame.capturedImage)
+        } frame: {
+            SaveJob(
+                image: PixelBufferBox(frame.capturedImage),
+                depth: PixelBufferBox(sceneDepth.depthMap),
+                confidence: sceneDepth.confidenceMap.map(PixelBufferBox.init),
+                intrinsics: camera.intrinsics,
+                imageSize: camera.imageResolution,
+                transform: transform
+            )
+        }
+        switch picked {
+        case .none:
+            // Back where photos already exist: nothing is missing here.
+            if !picker.isComparing { isUnclear = false }
+        case .unclear: isUnclear = true
+        case .photo(let job):
+            isUnclear = false
+            save(job)
+        }
+    }
 
-        coverage?.record(cameraPosition: SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z))
+    private func save(_ job: SaveJob) {
+        let position = job.transform.columns.3
+        coverage?.record(cameraPosition: SIMD3(position.x, position.y, position.z))
         writing = true
-        let job = SaveJob(
-            image: PixelBufferBox(frame.capturedImage),
-            depth: PixelBufferBox(sceneDepth.depthMap),
-            confidence: sceneDepth.confidenceMap.map(PixelBufferBox.init),
-            intrinsics: camera.intrinsics,
-            imageSize: camera.imageResolution,
-            transform: transform
-        )
         writeQueue.async {
-            let update = self.save(job)
+            let update = self.write(job)
             self.queue.async { self.writing = false }
             self.onUpdate?(update)
         }
@@ -167,7 +201,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         var transform: simd_float4x4
     }
 
-    private func save(_ job: SaveJob) -> Update {
+    private func write(_ job: SaveJob) -> Update {
         do {
             let image = CIImage(cvPixelBuffer: job.image.buffer)
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -213,6 +247,16 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
                           fx: k[0][0] * Float(sx), fy: k[1][1] * Float(sy),
                           cx: k[2][0] * Float(sx), cy: k[2][1] * Float(sy),
                           cameraToWorld: job.transform, depth: depth, confidence: confidence, rgb: rgb)
+    }
+
+    private static func sharpness(_ image: CVPixelBuffer) -> Float {
+        CVPixelBufferLockBaseAddress(image, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        // Plane 0 of the camera image is full-range luma.
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) else { return 0 }
+        return Sharpness.measure(luma: base.assumingMemoryBound(to: UInt8.self),
+                                 width: CVPixelBufferGetWidthOfPlane(image, 0), height: CVPixelBufferGetHeightOfPlane(image, 0),
+                                 rowBytes: CVPixelBufferGetBytesPerRowOfPlane(image, 0))
     }
 
     private static func copy<T>(_ buffer: CVPixelBuffer, as: T.Type, width: Int, height: Int) -> [T] {

@@ -92,18 +92,80 @@ struct CaptureFormatTests {
     @Test func frameSelectorNeedsMovement() {
         var selector = FrameSelector()
         var m = matrix_identity_float4x4
-        var kept = selector.consider(m, time: 0)
-        #expect(kept)
+        var candidate = selector.isCandidate(m, time: 0)
+        #expect(candidate)
+        selector.keep(m)
         m.columns.3.x = 0.05
-        kept = selector.consider(m, time: 1)
-        #expect(!kept)
+        candidate = selector.isCandidate(m, time: 1)
+        #expect(!candidate)
         m.columns.3.x = 0.16
-        kept = selector.consider(m, time: 2)
-        #expect(kept)
+        candidate = selector.isCandidate(m, time: 2)
+        #expect(candidate)
+        selector.keep(m)
         m.columns.3.x = 1.5   // 1.34 m in 0.1 s: blurred
-        kept = selector.consider(m, time: 2.1)
-        #expect(!kept)
+        candidate = selector.isCandidate(m, time: 2.1)
+        #expect(!candidate)
         #expect(selector.keptCount == 2)
+    }
+
+    /// Feeds frames 0.05 s apart from a still camera and returns the photos' names; "-" is an unclear window.
+    func pick(_ picker: inout FramePicker<Int>, _ sharpness: [Float], from start: TimeInterval = 0) -> [String] {
+        sharpness.enumerated().compactMap { i, value in
+            switch picker.add(matrix_identity_float4x4, time: start + Double(i) * 0.05, sharpness: { value }, frame: { i }) {
+            case .none: nil
+            case .photo(let frame): "\(frame)"
+            case .unclear: "-"
+            }
+        }
+    }
+
+    @Test func pickerKeepsSharpestFrame() {
+        var picker = FramePicker<Int>()
+        #expect(pick(&picker, [100, 300, 200, 250, 100, 900, 900, 900, 900, 900]) == ["1"])   // no movement afterwards
+        #expect(picker.selector.keptCount == 1)
+    }
+
+    @Test func pickerSkipsUnclearViewsAndTriesAgain() {
+        var picker = FramePicker<Int>()
+        #expect(pick(&picker, [5, 10, 5, 5, 5, 5, 5, 200, 5, 5, 5]) == ["-", "7"])
+        #expect(picker.selector.keptCount == 1)
+    }
+
+    @Test func pickerForgetsFramesWhenReset() {
+        var picker = FramePicker<Int>()
+        #expect(pick(&picker, [900, 900]).isEmpty)
+        picker.reset()
+        #expect(pick(&picker, [100, 200, 100, 100, 100, 100], from: 10) == ["1"])
+        #expect(!picker.isComparing)
+    }
+
+    @Test func gateWaitsForTrackingAndExposure() {
+        var gate = StartGate()
+        func open(_ time: TimeInterval, tracking: Bool = true, adjusting: Bool = false) -> Bool {
+            gate.update(isTracking: tracking, isAdjustingExposure: adjusting, time: time)
+        }
+        #expect(!open(0) && !open(0.9))
+        #expect(!open(0.95, tracking: false))   // starts over
+        #expect(!open(1) && !open(1.5, adjusting: true))
+        #expect(!open(1.6) && !open(2.5))
+        #expect(open(2.7))
+        #expect(open(2.8, tracking: false))   // stays open
+
+        gate = StartGate()
+        #expect(!open(0, adjusting: true) && !open(2.9, adjusting: true))
+        #expect(open(3, adjusting: true))
+    }
+
+    @Test func sharpnessSeparatesDetailFromPlainAndBlurred() {
+        func measure(_ value: (Int, Int) -> UInt8) -> Float {
+            let width = 64, height = 48, rowBytes = 80
+            var luma = [UInt8](repeating: 0, count: rowBytes * height)
+            for y in 0..<height { for x in 0..<width { luma[y * rowBytes + x] = value(x, y) } }
+            return Sharpness.measure(luma: luma, width: width, height: height, rowBytes: rowBytes)
+        }
+        #expect(measure { _, _ in 200 } == 0)
+        #expect(measure { x, y in UInt8(x + y) } == 0)
+        #expect(measure { x, y in (x / 5 + y / 5) % 2 == 0 ? 60 : 180 } > 1000)
     }
 
     @Test func coverageHintPointsToMissingSide() {
