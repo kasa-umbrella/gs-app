@@ -8,6 +8,8 @@ public final class CaptureWriter {
     public let store: SceneStore
     public let sceneID: UUID
     private var transforms: TransformsFile?
+    /// When each saved photo was taken.
+    private var times: [TimeInterval] = []
 
     public init(store: SceneStore, sceneID: UUID) {
         self.store = store
@@ -20,7 +22,7 @@ public final class CaptureWriter {
     @discardableResult
     public func append(jpeg: Data, imageWidth: Int, imageHeight: Int,
                        fx: Float, fy: Float, cx: Float, cy: Float,
-                       cameraToWorld: simd_float4x4, depth: DepthFrame) throws -> Int {
+                       cameraToWorld: simd_float4x4, depth: DepthFrame, time: TimeInterval) throws -> Int {
         var file = transforms ?? TransformsFile(w: imageWidth, h: imageHeight)
         let index = file.frames.count + 1
         let imageName = SceneStore.imageFileName(index: index)
@@ -29,7 +31,26 @@ public final class CaptureWriter {
         file.frames.append(.init(filePath: "images/\(imageName)", flX: fx, flY: fy, cx: cx, cy: cy, cameraToWorld: cameraToWorld))
         try file.write(to: store.transformsURL(sceneID))
         transforms = file
+        times.append(time)
         return file.frames.count
+    }
+
+    /// Removes the photos taken after `time` from the end, but leaves at least `minimum`. Returns the number left.
+    public func dropPhotos(after time: TimeInterval, keeping minimum: Int) throws -> Int {
+        guard var file = transforms else { return 0 }
+        let count = file.frames.count
+        let kept = max(times.firstIndex { $0 > time } ?? count, min(minimum, count))
+        guard kept < count else { return count }
+        // The list goes first, so it never names a missing file.
+        file.frames.removeSubrange(kept...)
+        try file.write(to: store.transformsURL(sceneID))
+        transforms = file
+        times.removeSubrange(kept...)
+        for index in (kept + 1)...count {
+            try FileManager.default.removeItem(at: store.imagesFolder(sceneID).appending(path: SceneStore.imageFileName(index: index)))
+            try FileManager.default.removeItem(at: store.depthFolder(sceneID).appending(path: SceneStore.depthFileName(index: index)))
+        }
+        return kept
     }
 
     /// Builds `points3D.ply` from the saved depth. Returns the number of points.

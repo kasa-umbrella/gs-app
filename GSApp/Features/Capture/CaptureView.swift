@@ -65,13 +65,12 @@ struct CaptureView: View {
                 .buttonBorderShape(.circle)
                 .accessibilityLabel("撮影をやめる")
                 Spacer()
-                Button(action: finish) {
-                    Image(systemName: "checkmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+                // Prominent once there are enough photos.
+                if capture.hasEnoughPhotos {
+                    finishButton(capture).buttonStyle(.glassProminent)
+                } else {
+                    finishButton(capture).buttonStyle(.glass)
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .disabled(!capture.canFinish || isFinishing)
-                .accessibilityLabel("撮影を終える")
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -89,7 +88,12 @@ struct CaptureView: View {
                 capture.isPaused.toggle()
             } label: {
                 ZStack {
-                    Circle().strokeBorder(.white, lineWidth: 4).frame(width: 76, height: 76)
+                    Circle().stroke(.white.opacity(0.35), lineWidth: 4).frame(width: 72, height: 72)
+                    Circle().trim(from: 0, to: capture.photoProgress)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 72, height: 72)
+                        .animation(.easeOut(duration: 0.2), value: capture.photoProgress)
                     if capture.isPaused {
                         Circle().fill(.red).frame(width: 60, height: 60)
                     } else {
@@ -98,10 +102,20 @@ struct CaptureView: View {
                 }
             }
             .accessibilityLabel(capture.isPaused ? "撮影を再開" : "撮影を一時停止")
+            .accessibilityValue("写真 \(capture.frameCount)枚")
             .disabled(capture.frameCount >= CaptureSession.maximumFrames)
             .padding(.bottom, 32)
         }
         .animation(.easeInOut(duration: 0.2), value: capture.hint)
+    }
+
+    private func finishButton(_ capture: CaptureSession) -> some View {
+        Button(action: finish) {
+            Image(systemName: "checkmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+        }
+        .buttonBorderShape(.circle)
+        .disabled(!capture.canFinish || isFinishing)
+        .accessibilityLabel("撮影を終える")
     }
 
     private func scene() -> GaussianScene? {

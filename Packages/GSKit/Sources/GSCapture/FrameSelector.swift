@@ -8,13 +8,17 @@ public struct FrameSelector: Sendable {
     /// ...or turned this much (radians).
     public var minAngle: Float = 10 * .pi / 180
     /// Frames taken while moving faster than this are likely blurred.
-    public var maxSpeed: Float = 0.6
+    public var maxSpeed: Float = 0.8
     public var maxAngularSpeed: Float = 1.2
     public var maxFrames: Int = 150
+    /// Moving too fast for this long while a photo is needed is worth telling the user.
+    public var tooFastDelay: TimeInterval = 0.3
 
     public private(set) var keptCount = 0
     private var lastKept: simd_float4x4?
     private var previous: (transform: simd_float4x4, time: TimeInterval)?
+    /// Since when a photo has been needed but every frame was too fast.
+    private var tooFastSince: TimeInterval?
 
     public init(keptCount: Int = 0) {
         self.keptCount = keptCount
@@ -23,19 +27,31 @@ public struct FrameSelector: Sendable {
     /// Returns true if a photo is needed here and this frame may become it. Call for every frame with normal tracking.
     public mutating func isCandidate(_ transform: simd_float4x4, time: TimeInterval) -> Bool {
         defer { previous = (transform, time) }
-        guard keptCount < maxFrames else { return false }
+        guard keptCount < maxFrames, isPhotoNeeded(at: transform) else {
+            tooFastSince = nil
+            return false
+        }
         if let previous, time > previous.time {
             let dt = Float(time - previous.time)
             let speed = Self.distance(previous.transform, transform) / dt
             let turn = Self.angle(previous.transform, transform) / dt
-            if speed > maxSpeed || turn > maxAngularSpeed { return false }
-        }
-        if let lastKept {
-            guard Self.distance(lastKept, transform) >= minDistance || Self.angle(lastKept, transform) >= minAngle else {
+            if speed > maxSpeed || turn > maxAngularSpeed {
+                tooFastSince = tooFastSince ?? time
                 return false
             }
         }
+        tooFastSince = nil
         return true
+    }
+
+    /// Whether photos are being missed because the camera moves too fast.
+    public func isTooFast(time: TimeInterval) -> Bool {
+        tooFastSince.map { time - $0 >= tooFastDelay } ?? false
+    }
+
+    private func isPhotoNeeded(at transform: simd_float4x4) -> Bool {
+        guard let lastKept else { return true }
+        return Self.distance(lastKept, transform) >= minDistance || Self.angle(lastKept, transform) >= minAngle
     }
 
     /// Records that the frame taken at `transform` was kept.
@@ -68,12 +84,15 @@ public enum CoverageHint: Sendable, Equatable {
     case right
     /// The view is blurred, plain or too dark, so no photo is being taken.
     case unclear
+    /// The camera moves too fast, so no photo is being taken.
+    case tooFast
 
     public var message: String {
         switch self {
         case .left: "左側がまだ撮れていません"
         case .right: "右側がまだ撮れていません"
         case .unclear: "はっきり写っていません"
+        case .tooFast: "ゆっくり動いてください"
         }
     }
 }
