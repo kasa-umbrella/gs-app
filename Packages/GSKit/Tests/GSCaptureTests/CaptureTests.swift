@@ -108,6 +108,54 @@ struct CaptureFormatTests {
         #expect(selector.keptCount == 2)
     }
 
+    @Test func selectorReportsMovingTooFast() {
+        var selector = FrameSelector()
+        /// Walks along x at `speed` for `seconds` and returns whether that was reported at the end.
+        var x: Float = 0, time: TimeInterval = 0
+        func walk(_ speed: Float, _ seconds: Double) -> Bool {
+            for _ in 0..<Int((seconds * 60).rounded()) {
+                x += speed / 60
+                time += 1.0 / 60
+                var m = matrix_identity_float4x4
+                m.columns.3.x = x
+                if selector.isCandidate(m, time: time) { selector.keep(m) }
+            }
+            return selector.isTooFast(time: time)
+        }
+        #expect(!walk(0.5, 1))
+        let kept = selector.keptCount
+        #expect(!walk(1.2, 0.2))   // a short jerk is fine
+        #expect(walk(1.2, 1))
+        #expect(selector.keptCount == kept)
+        #expect(!walk(0.5, 0.5))
+        #expect(selector.keptCount > kept)
+        selector.maxFrames = selector.keptCount
+        #expect(!walk(1.2, 1))     // all photos taken: nothing is missed
+    }
+
+    @Test func writerDropsPhotosTakenWhileFinishing() throws {
+        let store = SceneStore(root: FileManager.default.temporaryDirectory.appending(path: "GSCaptureTests-\(UUID().uuidString)"))
+        let id = UUID()
+        try store.createSceneFolder(id)
+        let writer = CaptureWriter(store: store, sceneID: id)
+        #expect(try writer.dropPhotos(after: 0, keeping: 2) == 0)
+        let frame = planeFrame(distance: 1)
+        func append(_ time: TimeInterval) throws {
+            try writer.append(jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]), imageWidth: 1920, imageHeight: 1440,
+                              fx: 1450, fy: 1450, cx: 960, cy: 720, cameraToWorld: frame.cameraToWorld, depth: frame, time: time)
+        }
+        for i in 0..<6 { try append(Double(i)) }
+        let files = { (folder: URL) in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).count }
+        #expect(try writer.dropPhotos(after: 5, keeping: 2) == 6)
+        #expect(try writer.dropPhotos(after: 3.5, keeping: 2) == 4)
+        #expect(CaptureWriter.savedFrameCount(store: store, sceneID: id) == 4)
+        #expect(try files(store.imagesFolder(id)) == 4 && files(store.depthFolder(id)) == 4)
+        #expect(try writer.dropPhotos(after: 0, keeping: 3) == 3)   // never fewer than asked
+        try append(9)
+        #expect(writer.frameCount == 4)
+        #expect(FileManager.default.fileExists(atPath: store.imagesFolder(id).appending(path: SceneStore.imageFileName(index: 4)).path(percentEncoded: false)))
+    }
+
     /// Feeds frames 0.05 s apart from a still camera and returns the photos' names; "-" is an unclear window.
     func pick(_ picker: inout FramePicker<Int>, _ sharpness: [Float], from start: TimeInterval = 0) -> [String] {
         sharpness.enumerated().compactMap { i, value in
@@ -199,7 +247,7 @@ struct CaptureFormatTests {
             var frame = planeFrame(distance: 1)
             frame.cameraToWorld.columns.3.x = Float(i) * 0.2
             try writer.append(jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]), imageWidth: 1920, imageHeight: 1440,
-                              fx: 1450, fy: 1450, cx: 960, cy: 720, cameraToWorld: frame.cameraToWorld, depth: frame)
+                              fx: 1450, fy: 1450, cx: 960, cy: 720, cameraToWorld: frame.cameraToWorld, depth: frame, time: Double(i))
         }
         #expect(CaptureWriter.savedFrameCount(store: store, sceneID: id) == 3)
         let count = try CaptureWriter.buildPointCloud(store: store, sceneID: id)

@@ -11,7 +11,12 @@ import simd
 @Observable
 public final class CaptureSession {
     nonisolated public static let minimumFrames = 20
+    /// Enough for a good result. Scenes with about 20 photos came out blurry away from the photos.
+    nonisolated public static let recommendedFrames = 50
     nonisolated public static let maximumFrames = 150
+    /// Photos taken this long before the finish button was tapped are dropped:
+    /// the phone is already being lowered, and they show the floor or a finger.
+    nonisolated static let droppedSeconds: TimeInterval = 1
 
     public let session = ARSession()
     public let sceneID: UUID
@@ -24,6 +29,9 @@ public final class CaptureSession {
     }
 
     public var canFinish: Bool { frameCount >= Self.minimumFrames }
+    public var hasEnoughPhotos: Bool { frameCount >= Self.recommendedFrames }
+    /// 0...1, full when there are enough photos.
+    public var photoProgress: Double { min(1, Double(frameCount) / Double(Self.recommendedFrames)) }
 
     @ObservationIgnored private let processor: FrameProcessor
 
@@ -73,7 +81,9 @@ public final class CaptureSession {
 
     /// Stops capturing and builds the initial point cloud. Returns the number of photos.
     public func finish(store: SceneStore) async throws -> Int {
+        let tapped = ProcessInfo.processInfo.systemUptime   // the clock of ARFrame.timestamp
         await stop()
+        frameCount = try await processor.dropPhotos(after: tapped - Self.droppedSeconds, keeping: Self.minimumFrames)
         let id = sceneID
         try await Task.detached(priority: .userInitiated) {
             _ = try CaptureWriter.buildPointCloud(store: store, sceneID: id)
@@ -105,6 +115,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
     private var paused = false
     private var writing = false
     private var lastHintTime: TimeInterval = 0
+    private var tooFastUntil: TimeInterval = 0
     private var stopped = false
 
     init(writer: CaptureWriter) {
@@ -118,6 +129,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
     func setPaused(_ value: Bool) {
         queue.async {
             self.paused = value
+            self.tooFastUntil = 0
             self.picker.reset()
             self.isUnclear = false
         }
@@ -132,6 +144,15 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         }
     }
 
+    /// Call after `drain`. Returns the number of photos left.
+    func dropPhotos(after time: TimeInterval, keeping minimum: Int) async throws -> Int {
+        try await withCheckedThrowingContinuation { continuation in
+            writeQueue.async {
+                continuation.resume(with: Result { try self.writer.dropPhotos(after: time, keeping: minimum) })
+            }
+        }
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !stopped else { return }
         let camera = frame.camera
@@ -141,8 +162,13 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
             guard gate.update(isTracking: isTracking, isAdjustingExposure: CameraLock.isAdjusting, time: frame.timestamp) else { return }
             CameraLock.lock()
         }
+        if !paused, picker.selector.isTooFast(time: frame.timestamp) || camera.trackingState == .limited(.excessiveMotion) {
+            // Shown for a while, because walking speed goes up and down with each step.
+            tooFastUntil = frame.timestamp + 1
+        }
         guard isTracking, let sceneDepth = frame.sceneDepth else {
             picker.reset()
+            if frame.timestamp < tooFastUntil { onUpdate?(.hint(.tooFast)) }
             return
         }
 
@@ -154,7 +180,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         if frame.timestamp - lastHintTime > 0.25, coverage != nil {
             lastHintTime = frame.timestamp
             let hint = coverage?.hint(cameraToWorld: transform)
-            onUpdate?(.hint(isUnclear ? .unclear : hint))
+            onUpdate?(.hint(frame.timestamp < tooFastUntil ? .tooFast : isUnclear ? .unclear : hint))
         }
 
         guard !paused, !writing, coverage != nil else { return }
@@ -167,7 +193,8 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
                 confidence: sceneDepth.confidenceMap.map(PixelBufferBox.init),
                 intrinsics: camera.intrinsics,
                 imageSize: camera.imageResolution,
-                transform: transform
+                transform: transform,
+                time: frame.timestamp
             )
         }
         switch picked {
@@ -199,6 +226,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
         var intrinsics: simd_float3x3
         var imageSize: CGSize
         var transform: simd_float4x4
+        var time: TimeInterval
     }
 
     private func write(_ job: SaveJob) -> Update {
@@ -213,7 +241,7 @@ final class FrameProcessor: NSObject, ARSessionDelegate, @unchecked Sendable {
             let count = try writer.append(jpeg: jpeg,
                                           imageWidth: Int(job.imageSize.width), imageHeight: Int(job.imageSize.height),
                                           fx: k[0][0], fy: k[1][1], cx: k[2][0], cy: k[2][1],
-                                          cameraToWorld: job.transform, depth: depth)
+                                          cameraToWorld: job.transform, depth: depth, time: job.time)
             return .frameCount(count)
         } catch {
             return .failure(error.localizedDescription)
