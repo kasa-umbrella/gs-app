@@ -23,6 +23,7 @@ rsync -a --exclude .git --exclude datasets --exclude build --exclude 'build-*' \
   --exclude demo --exclude python --exclude tests --exclude swift "$VENDOR/" "$SRC/"
 patch -s -p1 -d "$SRC" < "$ROOT/patches/msplat-gpu-error.patch"
 patch -s -p1 -d "$SRC" < "$ROOT/patches/msplat-evidence-prune.patch"
+patch -s -p1 -d "$SRC" < "$ROOT/patches/msplat-camera-depth.patch"
 
 build_lib() { # name sysname sysroot
   local name="$1" sysname="$2" sysroot="$3"

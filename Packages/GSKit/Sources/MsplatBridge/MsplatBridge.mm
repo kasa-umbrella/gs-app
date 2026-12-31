@@ -49,6 +49,9 @@ static BOOL MSPGuard(NSError **error, void (^body)(void)) {
         _evidencePruneFraction = c.evidencePruneFraction;
         _evidencePruneEvery = c.evidencePruneEvery;
         _evidencePruneUntil = c.evidencePruneUntil;
+        _poseLearningRate = c.poseLr;
+        _exposureLearningRate = c.exposureLr;
+        _depthWeight = c.depthWeight;
     }
     return self;
 }
@@ -86,6 +89,9 @@ static BOOL MSPGuard(NSError **error, void (^body)(void)) {
     c.evidencePruneFraction = config.evidencePruneFraction;
     c.evidencePruneEvery = (int)config.evidencePruneEvery;
     c.evidencePruneUntil = (int)config.evidencePruneUntil;
+    c.poseLr = config.poseLearningRate;
+    c.exposureLr = config.exposureLearningRate;
+    c.depthWeight = config.depthWeight;
 
     __block MsplatDataset dataset = NULL;
     __block MsplatTrainer trainer = NULL;

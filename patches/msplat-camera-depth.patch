@@ -1,0 +1,827 @@
+diff --git a/core/include/input_data.hpp b/core/include/input_data.hpp
+index 27efdcd..cf56592 100644
+--- a/core/include/input_data.hpp
++++ b/core/include/input_data.hpp
+@@ -31,6 +31,12 @@ struct Camera {
+     float cachedCamPos[3] = {};
+     float cachedFovX = 0, cachedFovY = 0;
+ 
++    // gs-app: measured depth in the units of the scene, 0 where unknown
++    std::string depthPath;
++    MTensor depth;
++    int depthWidth = 0, depthHeight = 0;
++    void loadDepth(float sceneScale);
++
+     void loadImage(float downscaleFactor);
+     Image getImage(int downscaleFactor);
+     MTensor& getGPUImage(int downscaleFactor);
+diff --git a/core/include/model.hpp b/core/include/model.hpp
+index 38d052b..1e6a0da 100644
+--- a/core/include/model.hpp
++++ b/core/include/model.hpp
+@@ -37,7 +37,7 @@ struct Model{
+     float cam_pos[3];
+   };
+   CamSetup prepareCam(Camera& cam, int step);
+-  void fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight);
++  void fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight, int cameraIndex = -1, bool frozen = false);
+   MTensor render(Camera& cam, int step);
+ 
+   MTensor means;
+@@ -74,6 +74,24 @@ struct Model{
+   int evidencePruneUntil = 0;
+   void pruneByEvidence(int step);
+ 
++  // gs-app: corrections of each photo's camera, learned together with the scene
++  struct CameraState {
++    float logGain[3] = {};
++    float m[9] = {}, v[9] = {};  // Adam moments of translation, rotation, log gain
++    int updates = 0;
++    int pendingStep = 0;         // iteration whose gradient has not been applied yet
++  };
++  float poseLr = 0.0f, exposureLr = 0.0f, depthWeight = 0.0f;
++  std::vector<CameraState> cameraStates;
++  MTensor cameraGrads;           // 9 floats per camera
++  int iterationCount = 0, syncedIteration = 0;
++  void setCameraCount(int count);
++  void gainOf(int cameraIndex, float gain[3]) const;
++  float cameraLrScale(int step) const;
++  void appendCameras(const std::string &filename, std::vector<Camera> &cams, int step);
++  void loadCameras(const std::string &filename, std::vector<Camera> &cams);
++  void applyCameraGradient(Camera& cam, int cameraIndex, float lrScale);
++
+   MTensor radii;
+   int lastHeight;
+   int lastWidth;
+diff --git a/core/include/msplat_api.hpp b/core/include/msplat_api.hpp
+index 0961295..d07d122 100644
+--- a/core/include/msplat_api.hpp
++++ b/core/include/msplat_api.hpp
+@@ -34,6 +34,10 @@ struct Config {
+     float evidencePruneFraction = 0.0f;  // share of the Gaussians removed each time, 0 turns it off
+     int evidencePruneEvery = 100;       // steps between removals, a multiple of refineEvery
+     int evidencePruneUntil = 0;       // no removal after this step, so the rest can settle
++    // gs-app: camera corrections and depth supervision, 0 turns each off
++    float poseLr = 0.0f;       // step size of camera positions (scene units) and angles (radians)
++    float exposureLr = 0.0f;   // step size of the log gain of each photo
++    float depthWeight = 0.0f;  // relative L1 against the depth named by depth_file_path
+ };
+ 
+ // ── Stats ───────────────────────────────────────────────────────────────────
+@@ -121,6 +125,9 @@ public:
+     /// Use callbackEvery=0 to disable callbacks.
+     void train(int callbackEvery);
+ 
++    /// gs-app: corrects the held-out cameras against the finished scene. Call before evaluating.
++    void alignTestCameras(int iterations, float poseLr, float exposureLr);
++
+     /// Evaluate on held-out test cameras.
+     EvalMetrics evaluate();
+ 
+diff --git a/core/include/msplat_c_api.h b/core/include/msplat_c_api.h
+index 0d85f27..5ea7829 100644
+--- a/core/include/msplat_c_api.h
++++ b/core/include/msplat_c_api.h
+@@ -34,6 +34,10 @@ typedef struct {
+     float evidencePruneFraction;  // share of the Gaussians removed each time, 0 turns it off
+     int evidencePruneEvery;       // steps between removals, a multiple of refineEvery
+     int evidencePruneUntil;       // no removal after this step, so the rest can settle
++    // gs-app: camera corrections and depth supervision, 0 turns each off
++    float poseLr;       // step size of camera positions (scene units) and angles (radians)
++    float exposureLr;   // step size of the log gain of each photo
++    float depthWeight;  // relative L1 against the depth named by depth_file_path
+ } MsplatConfig;
+ 
+ static inline MsplatConfig msplat_default_config(void) {
+@@ -57,6 +61,7 @@ static inline MsplatConfig msplat_default_config(void) {
+     c.evidencePruneFraction = 0.0f;
+     c.evidencePruneEvery = 100;
+     c.evidencePruneUntil = 0;
++    c.poseLr = 0.0f; c.exposureLr = 0.0f; c.depthWeight = 0.0f;
+     return c;
+ }
+ 
+@@ -104,6 +109,8 @@ void msplat_trainer_destroy(MsplatTrainer t);
+ MsplatStats msplat_trainer_step(MsplatTrainer t);
+ void msplat_trainer_train(MsplatTrainer t);
+ MsplatEvalMetrics msplat_trainer_evaluate(MsplatTrainer t);
++/// gs-app: corrects the cameras of the held-out photos against the finished scene. Call before evaluating.
++void msplat_trainer_align_test_cameras(MsplatTrainer t, int iterations, float poseLr, float exposureLr);
+ MsplatPixelBuffer msplat_trainer_render(MsplatTrainer t, int cameraIndex, bool useTest);
+ MsplatPixelBuffer msplat_trainer_render_pose(MsplatTrainer t, const float camToWorld[16], int refCameraIndex);
+ 
+diff --git a/core/metal/bindings.h b/core/metal/bindings.h
+index fb0e772..2d736a0 100644
+--- a/core/metal/bindings.h
++++ b/core/metal/bindings.h
+@@ -51,6 +51,20 @@ MTensor msplat_render(
+     MTensor &opacities, MTensor &background
+ );
+ 
++// gs-app: optional terms of a training step.
++struct CameraTerms {
++    // Sums d(loss) into 9 floats at gradOffset: camera translation (3), rotation (3), log gain (3).
++    MTensor grads;
++    int gradOffset = 0;
++    bool pose = false;
++    bool exposure = false;
++    float gain[3] = {1, 1, 1};
++    // Measured depth in the units of the scene, 0 where unknown. Used when depthWeight > 0.
++    MTensor depth;
++    int depthWidth = 0, depthHeight = 0;
++    float depthWeight = 0;
++};
++
+ // Fused forward + backward + Adam + grad_stats in one encoder
+ // Returns: (radii [N], loss_value float)
+ std::tuple<MTensor, float> msplat_train_step(
+@@ -69,7 +83,8 @@ std::tuple<MTensor, float> msplat_train_step(
+     float adam_step_sizes[], float adam_bc2_sqrts[],
+     float adam_beta1, float adam_beta2, float adam_eps,
+     MTensor &vis_counts, MTensor &xys_grad_norm, MTensor &max_2d_size,
+-    float inv_max_dim
++    float inv_max_dim,
++    CameraTerms terms = {}
+ );
+ 
+ int msplat_densify(
+diff --git a/core/metal/msplat_metal.metal b/core/metal/msplat_metal.metal
+index f57ccb2..6461069 100644
+--- a/core/metal/msplat_metal.metal
++++ b/core/metal/msplat_metal.metal
+@@ -482,6 +482,11 @@ kernel void nd_rasterize_forward_kernel(
+     device float* out_img,
+     constant float* background,
+     constant uint2& blockDim,
++    // gs-app: rendered depth, written when with_depth is set
++    constant int32_t* gaussian_ids_sorted,
++    constant float* depths,
++    device float* out_depth,
++    constant uint& with_depth,
+     uint2 blockIdx [[threadgroup_position_in_grid]],
+     uint2 threadIdx [[thread_position_in_threadgroup]],
+     uint tr [[thread_index_in_threadgroup]]
+@@ -506,9 +511,11 @@ kernel void nd_rasterize_forward_kernel(
+     threadgroup float3 xy_opacity_batch[RAST_BLOCK_SIZE];
+     threadgroup float3 conic_batch[RAST_BLOCK_SIZE];
+     threadgroup float3 rgbs_batch[RAST_BLOCK_SIZE];
++    threadgroup float depth_batch[RAST_BLOCK_SIZE];
+ 
+     float T = 1.f;
+     float3 pix_out = {0.f, 0.f, 0.f};
++    float pix_depth = 0.f;
+     int last_contributor = range.x - 1;
+     bool done = false;
+ 
+@@ -526,6 +533,7 @@ kernel void nd_rasterize_forward_kernel(
+             // packed_rgb has raw SH output — clamp_min(raw + 0.5, 0)
+             const float3 raw_c = read_packed_float3(packed_rgb, idx);
+             rgbs_batch[tr] = max(raw_c + 0.5f, 0.0f);
++            if (with_depth) depth_batch[tr] = depths[gaussian_ids_sorted[idx]];
+         }
+         // wait for all threads to finish loading
+         threadgroup_barrier(mem_flags::mem_threadgroup);
+@@ -567,6 +575,7 @@ kernel void nd_rasterize_forward_kernel(
+             const float vis = alpha * T;
+             const float3 rgb = rgbs_batch[t];
+             pix_out = fma(rgb, vis, pix_out);
++            if (with_depth) pix_depth = fma(depth_batch[t], vis, pix_depth);
+             T = next_T;
+             last_contributor = batch_start + t;
+         }
+@@ -581,6 +590,7 @@ kernel void nd_rasterize_forward_kernel(
+         out_img[CHANNELS * pix_id + 0] = final_rgb.x;
+         out_img[CHANNELS * pix_id + 1] = final_rgb.y;
+         out_img[CHANNELS * pix_id + 2] = final_rgb.z;
++        if (with_depth) out_depth[pix_id] = pix_depth;
+     }
+ }
+ 
+@@ -911,6 +921,11 @@ kernel void rasterize_backward_kernel(
+     device atomic_float* v_conic, // float3
+     device atomic_float* v_rgb, // float3
+     device atomic_float* v_opacity,
++    // gs-app: gradient of the depth loss, used when with_depth is set
++    constant float* depths,
++    constant float* v_out_depth,
++    device atomic_float* v_depth,
++    constant uint& with_depth,
+     uint3 gp [[thread_position_in_grid]],
+     uint3 blockIdx [[threadgroup_position_in_grid]],
+     uint tr [[thread_index_in_threadgroup]],
+@@ -935,6 +950,8 @@ kernel void rasterize_backward_kernel(
+     float T = T_final;
+     // the contribution from gaussians behind the current one
+     float3 buffer = {0.f, 0.f, 0.f};
++    float depth_buffer = 0.f;
++    const float v_out_d = with_depth ? v_out_depth[pix_id] : 0.f;
+     // index of last gaussian to contribute to this pixel
+     const int bin_final = inside? final_index[pix_id] : 0;
+ 
+@@ -1045,6 +1062,7 @@ kernel void rasterize_backward_kernel(
+             float3 v_conic_local = {0.f, 0.f, 0.f};
+             float2 v_xy_local = {0.f, 0.f};
+             float v_opacity_local = 0.f;
++            float v_depth_local = 0.f;
+             //initialize everything to 0, only set if the lane is valid
+             if(valid){
+                 // Walk the transmittance back to its pre-gaussian value. The forward
+@@ -1059,7 +1077,13 @@ kernel void rasterize_backward_kernel(
+                 // b_rgb has raw SH output; clamp inline: max(raw + 0.5, 0)
+                 const float3 rgb = max(b_rgb + 0.5f, 0.f);
+                 // contribution from this pixel + background
+-                const float v_alpha = dot(fma(rgb, T, fma(-buffer, ra, -ra * T_final_bg)), v_out);
++                float v_alpha = dot(fma(rgb, T, fma(-buffer, ra, -ra * T_final_bg)), v_out);
++                if (with_depth) {
++                    const float z = depths[b_id];
++                    v_depth_local = fac * v_out_d;
++                    v_alpha += (z * T - depth_buffer * ra) * v_out_d;
++                    depth_buffer = fma(z, fac, depth_buffer);
++                }
+                 // update the running sum
+                 buffer = fma(rgb, fac, buffer);
+ 
+@@ -1084,6 +1108,7 @@ kernel void rasterize_backward_kernel(
+             v_conic_local = warpSum3(v_conic_local, warp_size, wr);
+             v_xy_local = warpSum2(v_xy_local, warp_size, wr);
+             v_opacity_local = warpSum(v_opacity_local, warp_size, wr);
++            if (with_depth) v_depth_local = warpSum(v_depth_local, warp_size, wr);
+ 
+             if (wr == 0) {
+                 // Fused clamp_min backward: zero gradient where raw_color + 0.5 < 0
+@@ -1099,6 +1124,7 @@ kernel void rasterize_backward_kernel(
+                 atomic_fetch_add_explicit(v_xy + 2*b_id + 1, v_xy_local.y, memory_order_relaxed);
+ 
+                 atomic_fetch_add_explicit(v_opacity + b_id, v_opacity_local, memory_order_relaxed);
++                if (with_depth) atomic_fetch_add_explicit(v_depth + b_id, v_depth_local, memory_order_relaxed);
+             }
+         }
+     }
+@@ -3750,3 +3776,81 @@ kernel void zero_buffer_kernel(
+ ) {
+     if (idx < count) buf[idx] = 0;
+ }
++
++// ============================================================
++// gs-app: camera correction and depth supervision
++// ============================================================
++
++// Multiplies the rendered image by the photo's gain, before the loss.
++kernel void apply_gain_kernel(
++    device float* img,              // (H, W, 3)
++    constant packed_float3& gain,
++    uint pix [[thread_position_in_grid]]
++) {
++    for (uint c = 0; c < 3; c++) img[pix * 3 + c] *= gain[c];
++}
++
++// Turns d(loss)/d(img * gain) into d(loss)/d(img), and sums d(loss)/d(log gain).
++kernel void apply_gain_backward_kernel(
++    constant float* scaled,         // (H, W, 3) img * gain
++    device float* v_img,            // (H, W, 3)
++    constant packed_float3& gain,
++    device atomic_float* v_log_gain,
++    uint pix [[thread_position_in_grid]]
++) {
++    float3 sum = 0.f;
++    for (uint c = 0; c < 3; c++) {
++        sum[c] = v_img[pix * 3 + c] * scaled[pix * 3 + c];
++        v_img[pix * 3 + c] *= gain[c];
++    }
++    sum = simd_sum(sum);
++    if (simd_is_first())
++        for (uint c = 0; c < 3; c++) atomic_fetch_add_explicit(v_log_gain + c, sum[c], memory_order_relaxed);
++}
++
++// Relative L1 between rendered and measured depth. Measured depth is 0 where unknown.
++kernel void depth_loss_kernel(
++    constant float* out_depth,      // (H, W)
++    constant float* measured,       // (measured_size.y, measured_size.x)
++    constant uint2& img_size,
++    constant uint2& measured_size,
++    constant float& weight,         // weight / (H * W)
++    device float* v_out_depth,      // (H, W)
++    device atomic_float* loss_sum,
++    uint2 gid [[thread_position_in_grid]]
++) {
++    const uint pix = gid.y * img_size.x + gid.x;
++    const uint2 m = min(uint2((float2(gid) + 0.5f) * float2(measured_size) / float2(img_size)), measured_size - 1);
++    const float d = measured[m.y * measured_size.x + m.x];
++    v_out_depth[pix] = d > 0.f ? weight * sign(out_depth[pix] - d) / d : 0.f;
++    const float loss = simd_sum(d > 0.f ? fabs(out_depth[pix] - d) / d : 0.f) * weight * float(img_size.x * img_size.y);
++    if (simd_is_first()) atomic_fetch_add_explicit(loss_sum, loss, memory_order_relaxed);
++}
++
++// Moving every Gaussian rigidly by (t, w about the camera) is the same as moving the camera the other way.
++// Sums d(loss)/d(t) and d(loss)/d(w) from the gradients of positions and rotations.
++kernel void camera_grad_kernel(
++    constant float* means3d,
++    constant float* v_mean3d,
++    constant float* quats,          // w x y z
++    constant float* v_quat,
++    constant packed_float3& cam_pos,
++    device atomic_float* v_camera,  // t, w
++    uint idx [[thread_position_in_grid]]
++) {
++    const float3 g = read_packed_float3(v_mean3d, idx);
++    const float3 r = read_packed_float3(means3d, idx) - float3(cam_pos);
++    const float4 q = read_packed_float4(quats, idx);
++    const float4 vq = read_packed_float4(v_quat, idx);
++    // d(q)/d(w) = 0.5 * (0, w) * q
++    const float3 qv = q.yzw;
++    const float3 from_quat = 0.5f * (-vq.x * qv + q.x * vq.yzw + cross(qv, vq.yzw));
++    const float3 v_t = simd_sum(g);
++    const float3 v_w = simd_sum(cross(r, g) + from_quat);
++    if (simd_is_first()) {
++        for (uint c = 0; c < 3; c++) {
++            atomic_fetch_add_explicit(v_camera + c, v_t[c], memory_order_relaxed);
++            atomic_fetch_add_explicit(v_camera + 3 + c, v_w[c], memory_order_relaxed);
++        }
++    }
++}
+diff --git a/core/metal/msplat_metal.mm b/core/metal/msplat_metal.mm
+index f8763c6..2b3d9fc 100644
+--- a/core/metal/msplat_metal.mm
++++ b/core/metal/msplat_metal.mm
+@@ -171,6 +171,9 @@ void initCounterSampling() {
+     id<MTLComputePipelineState> project_and_sh_backward_kernel_cpso;
+     id<MTLComputePipelineState> fused_adam_kernel_cpso;
+     id<MTLComputePipelineState> accumulate_grad_stats_kernel_cpso;
++    // gs-app: camera correction and depth supervision
++    id<MTLComputePipelineState> apply_gain_kernel_cpso, apply_gain_backward_kernel_cpso;
++    id<MTLComputePipelineState> depth_loss_kernel_cpso, camera_grad_kernel_cpso;
+     // GPU densification kernels
+     id<MTLComputePipelineState> densify_classify_kernel_cpso;
+     id<MTLComputePipelineState> densify_append_split_kernel_cpso;
+@@ -285,6 +288,10 @@ void initCounterSampling() {
+     ctx->project_and_sh_backward_kernel_cpso      = load(@"project_and_sh_backward_kernel");
+     ctx->fused_adam_kernel_cpso                    = load(@"fused_adam_kernel");
+     ctx->accumulate_grad_stats_kernel_cpso        = load(@"accumulate_grad_stats_kernel");
++    ctx->apply_gain_kernel_cpso                   = load(@"apply_gain_kernel");
++    ctx->apply_gain_backward_kernel_cpso          = load(@"apply_gain_backward_kernel");
++    ctx->depth_loss_kernel_cpso                   = load(@"depth_loss_kernel");
++    ctx->camera_grad_kernel_cpso                  = load(@"camera_grad_kernel");
+     // GPU densification
+     ctx->densify_classify_kernel_cpso             = load(@"densify_classify_kernel");
+     ctx->densify_append_split_kernel_cpso         = load(@"densify_append_split_kernel");
+@@ -422,6 +429,7 @@ void msplat_drain_stage_times(std::vector<double> stage_times[], int max_stages,
+     MTensor gaussian_ids;
+     MTensor packed_xy_opac, packed_conic, packed_rgb;
+     MTensor out_img, final_Ts, final_idx;
++    MTensor out_depth, v_out_depth;  // gs-app
+     MTensor loss_intermediates;
+     MTensor ssim_h_buf;
+     MTensor tile_bins, loss_sum;
+@@ -473,6 +481,8 @@ void ensure_forward(int np, int64_t cap, int ih, int iw, int nt,
+             img_height = ih; img_width = iw;
+             out_img = mtensor_empty(dev, {ih, iw, 3}, DType::Float32);
+             final_Ts = mtensor_empty(dev, {ih, iw}, DType::Float32);
++            out_depth = mtensor_empty(dev, {ih, iw}, DType::Float32);
++            v_out_depth = mtensor_empty(dev, {ih, iw}, DType::Float32);
+             final_idx = mtensor_empty(dev, {ih, iw}, DType::Int32);
+             loss_intermediates = mtensor_empty(dev, {(int64_t)ih, (int64_t)iw, 15}, DType::Float32);
+             ssim_h_buf = mtensor_empty(dev, {(int64_t)ih, (int64_t)iw, 15}, DType::Float32);
+@@ -512,7 +522,7 @@ void ensure_backward(int np, int frb, id<MTLDevice> dev) {
+             v_conic = mtensor_empty(dev, {np, 3}, DType::Float32);
+             v_colors_rast = mtensor_empty(dev, {np, 3}, DType::Float32);
+             v_opacity = mtensor_empty(dev, {np, 1}, DType::Float32);
+-            v_depth = mtensor_zeros(dev, {np}, DType::Float32);  // never written; read as 0
++            v_depth = mtensor_zeros(dev, {np}, DType::Float32);  // written only with depth supervision
+             v_mean3d = mtensor_empty(dev, {np, 3}, DType::Float32);
+             v_scale = mtensor_empty(dev, {np, 3}, DType::Float32);
+             v_quat = mtensor_empty(dev, {np, 4}, DType::Float32);
+@@ -698,6 +708,9 @@ static void forward_pipeline(
+         ENC_BUF(enc, final_Ts, 7); ENC_BUF(enc, final_idx, 8); ENC_BUF(enc, out_img, 9);
+         ENC_BUF(enc, background, 10);
+         [enc setBytes:block_size_dim2->data() length:sizeof(*block_size_dim2) atIndex:11];
++        uint32_t with_depth = 0;
++        ENC_BUF(enc, gaussian_ids, 12); ENC_BUF(enc, depths, 13); ENC_BUF(enc, g_tcache.out_depth, 14);
++        ENC_SCALAR(enc, with_depth, 15);
+         [enc dispatchThreadgroups:num_tg threadsPerThreadgroup:tg_size];
+     };
+ 
+@@ -855,7 +868,8 @@ MTensor msplat_render(
+     float adam_step_sizes[], float adam_bc2_sqrts[],
+     float adam_beta1, float adam_beta2, float adam_eps,
+     MTensor &vis_counts, MTensor &xys_grad_norm, MTensor &max_2d_size,
+-    float inv_max_dim
++    float inv_max_dim,
++    CameraTerms terms
+ ) {
+     MetalContext* ctx = get_global_context();
+     int tile_bounds_x = std::get<0>(tile_bounds);
+@@ -986,6 +1000,10 @@ MTensor msplat_render(
+     }
+ 
+     uint32_t bwd_K_max = K_max;
++    // The chunked rasterizer (images under 400 tiles) does not render depth.
++    uint32_t with_depth = (terms.depthWeight > 0 && terms.depth.defined() && K_max <= 1) ? 1 : 0;
++    const bool with_camera = (terms.pose || terms.exposure) && terms.grads.defined();
++    const NSUInteger camera_grad_offset = terms.gradOffset * sizeof(float);
+     constexpr uint32_t BWD_CHUNK_SIZE = 512;
+ 
+     // ========================== FORWARD ENCODE LAMBDAS ==========================
+@@ -1063,6 +1081,8 @@ MTensor msplat_render(
+             ENC_BUF(enc, final_Ts, 7); ENC_BUF(enc, final_idx, 8); ENC_BUF(enc, out_img, 9);
+             ENC_BUF(enc, background, 10);
+             [enc setBytes:block_size_dim2->data() length:sizeof(*block_size_dim2) atIndex:11];
++            ENC_BUF(enc, gaussian_ids, 12); ENC_BUF(enc, depths, 13); ENC_BUF(enc, g_tcache.out_depth, 14);
++            ENC_SCALAR(enc, with_depth, 15);
+             [enc dispatchThreadgroups:num_tg threadsPerThreadgroup:MTLSizeMake(RAST_BLOCK_X, RAST_BLOCK_Y, 1)];
+         } else {
+             // Chunked
+@@ -1096,6 +1116,14 @@ MTensor msplat_render(
+     auto encode_loss_fwd_bwd = [&](id<MTLComputeCommandEncoder> enc) {
+         MTLSize grid = MTLSizeMake(img_width, img_height, 1);
+         MTLSize tg = MTLSizeMake(16, 16, 1);
++        MTLSize pixels = MTLSizeMake((NSUInteger)img_width * img_height, 1, 1);
++        if (with_camera && terms.exposure) {
++            [enc setComputePipelineState:ctx->apply_gain_kernel_cpso];
++            ENC_BUF(enc, out_img, 0);
++            [enc setBytes:terms.gain length:sizeof(terms.gain) atIndex:1];
++            [enc dispatchThreads:pixels threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
++            [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
++        }
+         // Pass 1: H conv on images → ssim_h_buf
+         [enc setComputePipelineState:ctx->ssim_h_fwd_kernel_cpso];
+         ENC_BUF(enc, out_img, 0); ENC_BUF(enc, gt, 1);
+@@ -1120,6 +1148,25 @@ MTensor msplat_render(
+         ENC_SCALAR(enc, ssim_weight, 4); ENC_SCALAR(enc, loss_inv_n, 5);
+         ENC_BUF(enc, v_rendered, 6);
+         [enc dispatchThreads:grid threadsPerThreadgroup:tg];
++        if (with_camera && terms.exposure) {
++            [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
++            [enc setComputePipelineState:ctx->apply_gain_backward_kernel_cpso];
++            ENC_BUF(enc, out_img, 0); ENC_BUF(enc, v_rendered, 1);
++            [enc setBytes:terms.gain length:sizeof(terms.gain) atIndex:2];
++            [enc setBuffer:terms.grads.buffer() offset:camera_grad_offset + 6 * sizeof(float) atIndex:3];
++            [enc dispatchThreads:pixels threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
++        }
++        if (with_depth) {
++            uint32_t measured_size[2] = {(uint32_t)terms.depthWidth, (uint32_t)terms.depthHeight};
++            float weight = terms.depthWeight / (float)(img_width * img_height);
++            [enc setComputePipelineState:ctx->depth_loss_kernel_cpso];
++            ENC_BUF(enc, g_tcache.out_depth, 0); ENC_BUF(enc, terms.depth, 1);
++            [enc setBytes:loss_img_size->data() length:sizeof(*loss_img_size) atIndex:2];
++            [enc setBytes:measured_size length:sizeof(measured_size) atIndex:3];
++            ENC_SCALAR(enc, weight, 4); ENC_BUF(enc, g_tcache.v_out_depth, 5);
++            ENC_BUF(enc, loss_sum, 6);
++            [enc dispatchThreads:grid threadsPerThreadgroup:tg];
++        }
+     };
+ 
+     auto encode_rast_bwd = [&](id<MTLComputeCommandEncoder> enc) {
+@@ -1136,6 +1183,8 @@ MTensor msplat_render(
+             ENC_BUF(enc, final_idx, 9); ENC_BUF(enc, v_rendered, 10);
+             ENC_BUF(enc, v_xy, 11); ENC_BUF(enc, v_conic, 12);
+             ENC_BUF(enc, v_colors_rast, 13); ENC_BUF(enc, v_opacity, 14);
++            ENC_BUF(enc, depths, 15); ENC_BUF(enc, g_tcache.v_out_depth, 16); ENC_BUF(enc, v_depth, 17);
++            ENC_SCALAR(enc, with_depth, 18);
+             [enc dispatchThreadgroups:num_tg threadsPerThreadgroup:MTLSizeMake(RAST_BLOCK_X, RAST_BLOCK_Y, 1)];
+         } else {
+             // Chunked backward
+@@ -1211,6 +1260,16 @@ MTensor msplat_render(
+         [enc setBuffer:adam_exp_avg_sq[4].buffer() offset:0 atIndex:26]; // rest exp_avg_sq
+         [enc setBytes:sh_adam_hp.get() length:sizeof(SHAdamParams) atIndex:27];
+         [enc dispatchThreads:MTLSizeMake(num_points, 1, 1) threadsPerThreadgroup:MTLSizeMake(tpg, 1, 1)];
++        if (with_camera && terms.pose) {
++            // Before Adam moves the Gaussians.
++            [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
++            [enc setComputePipelineState:ctx->camera_grad_kernel_cpso];
++            ENC_BUF(enc, means3d, 0); ENC_BUF(enc, v_mean3d, 1);
++            ENC_BUF(enc, quats, 2); ENC_BUF(enc, v_quat, 3);
++            [enc setBytes:cam_pos_arr->data() length:sizeof(*cam_pos_arr) atIndex:4];
++            [enc setBuffer:terms.grads.buffer() offset:camera_grad_offset atIndex:5];
++            [enc dispatchThreads:MTLSizeMake(num_points, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
++        }
+         // Adam for remaining groups (skip 3=featuresDc, 4=featuresRest — fused above)
+         if (num_adam_groups > 0) {
+             [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
+@@ -1262,6 +1321,8 @@ MTensor msplat_render(
+         [blit fillBuffer:v_conic.buffer() range:NSMakeRange(0, v_conic.nbytes()) value:0];
+         [blit fillBuffer:v_colors_rast.buffer() range:NSMakeRange(0, v_colors_rast.nbytes()) value:0];
+         [blit fillBuffer:v_opacity.buffer() range:NSMakeRange(0, v_opacity.nbytes()) value:0];
++        [blit fillBuffer:v_depth.buffer() range:NSMakeRange(0, v_depth.nbytes()) value:0];
++        if (with_camera) [blit fillBuffer:terms.grads.buffer() range:NSMakeRange(camera_grad_offset, 9 * sizeof(float)) value:0];
+         [blit fillBuffer:v_mean3d.buffer() range:NSMakeRange(0, v_mean3d.nbytes()) value:0];
+         [blit fillBuffer:v_scale.buffer() range:NSMakeRange(0, v_scale.nbytes()) value:0];
+         [blit fillBuffer:v_quat.buffer() range:NSMakeRange(0, v_quat.nbytes()) value:0];
+diff --git a/core/src/input_data.cpp b/core/src/input_data.cpp
+index f3a82a7..feeffc7 100644
+--- a/core/src/input_data.cpp
++++ b/core/src/input_data.cpp
+@@ -74,6 +74,30 @@ MTensor& Camera::getGPUImage(int downscaleFactor) {
+     return mtensorImageCache[downscaleFactor];
+ }
+ 
++// gs-app: reads the app's depth file (DepthFrame.swift): "GSD1", width, height, 20 floats,
++// then depth in meters (float), ARKit confidence (byte) and color. Only high confidence within 4 m is used.
++void Camera::loadDepth(float sceneScale) {
++    if (depthPath.empty()) return;
++    std::ifstream f(depthPath, std::ios::binary);
++    char magic[4];
++    uint32_t size[2];
++    f.read(magic, 4);
++    f.read(reinterpret_cast<char*>(size), sizeof(size));
++    if (!f || memcmp(magic, "GSD1", 4) != 0 || size[0] == 0 || size[1] == 0 || size[0] > 4096 || size[1] > 4096) return;
++    size_t n = (size_t)size[0] * size[1];
++    std::vector<float> meters(n);
++    std::vector<uint8_t> confidence(n);
++    f.seekg(92);
++    f.read(reinterpret_cast<char*>(meters.data()), n * sizeof(float));
++    f.read(reinterpret_cast<char*>(confidence.data()), n);
++    if (!f) return;
++    depthWidth = (int)size[0]; depthHeight = (int)size[1];
++    depth = gpu_empty({depthHeight, depthWidth}, DType::Float32);
++    float *d = depth.data<float>();
++    for (size_t i = 0; i < n; i++)
++        d[i] = confidence[i] >= 2 && meters[i] >= 0.1f && meters[i] <= 4.0f ? meters[i] * sceneScale : 0.0f;
++}
++
+ // ── Scale & center ──────────────────────────────────────────────────────────
+ 
+ void autoScaleAndCenter(InputData &data) {
+diff --git a/core/src/loaders/load_nerfstudio.cpp b/core/src/loaders/load_nerfstudio.cpp
+index 075b943..90d4453 100644
+--- a/core/src/loaders/load_nerfstudio.cpp
++++ b/core/src/loaders/load_nerfstudio.cpp
+@@ -42,6 +42,9 @@ InputData loaders::loadNerfstudio(const std::string &projectRoot) {
+             ? resolveImagePath(fp)
+             : resolveImagePath((fs::path(projectRoot) / fp).string());
+ 
++        std::string dp = frame.value("depth_file_path", std::string());
++        if (!dp.empty()) cam.depthPath = dp[0] == '/' ? dp : (fs::path(projectRoot) / dp).string();
++
+         // transform_matrix is 4x4 c2w (OpenGL convention)
+         auto &tm = frame["transform_matrix"];
+         for (int r = 0; r < 4; r++)
+diff --git a/core/src/model.cpp b/core/src/model.cpp
+index 9b076c0..e7986b9 100644
+--- a/core/src/model.cpp
++++ b/core/src/model.cpp
+@@ -617,7 +617,127 @@ MTensor Model::render(Camera& cam, int step){
+         opacities, backgroundColor);
+ }
+ 
+-void Model::fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight){
++// ── gs-app: camera corrections ─────────────────────────────────────────────
++
++void Model::setCameraCount(int count) {
++    cameraStates.assign(count, CameraState{});
++    cameraGrads = gpu_zeros({std::max(count, 1) * 9}, DType::Float32);
++}
++
++// Gains are relative to the average photo, so the scene keeps the average brightness.
++void Model::gainOf(int cameraIndex, float gain[3]) const {
++    for (int c = 0; c < 3; c++) {
++        float mean = 0;
++        for (int i = 0; i < numCameras; i++) mean += cameraStates[i].logGain[c];
++        gain[c] = std::exp(cameraStates[cameraIndex].logGain[c] - mean / (float)std::max(numCameras, 1));
++    }
++}
++
++// Larger corrections early, finer ones at the end.
++float Model::cameraLrScale(int step) const {
++    float t = std::clamp((float)step / (float)std::max(maxSteps, 1), 0.f, 1.f);
++    return std::pow(0.1f, t);
++}
++
++// The corrections follow everything else in a checkpoint: one record per camera, the count, a magic number.
++static constexpr uint32_t CKPT_CAMERAS = 0x534D4143; // "CAMS"
++
++void Model::appendCameras(const std::string &filename, std::vector<Camera> &cams, int step) {
++    if (poseLr <= 0 && exposureLr <= 0) return;
++    std::ofstream f(filename, std::ios::binary | std::ios::app);
++    uint32_t count = (uint32_t)cams.size();
++    for (uint32_t i = 0; i < count; i++) {
++        applyCameraGradient(cams[i], (int)i, cameraLrScale(step));
++        f.write(reinterpret_cast<const char*>(cams[i].camToWorld), sizeof(cams[i].camToWorld));
++        f.write(reinterpret_cast<const char*>(&cameraStates[i]), sizeof(CameraState));
++    }
++    f.write(reinterpret_cast<const char*>(&count), sizeof(count));
++    f.write(reinterpret_cast<const char*>(&CKPT_CAMERAS), sizeof(CKPT_CAMERAS));
++    if (!f) throw std::runtime_error("Cannot write cameras to checkpoint: " + filename);
++}
++
++void Model::loadCameras(const std::string &filename, std::vector<Camera> &cams) {
++    if (poseLr <= 0 && exposureLr <= 0) return;
++    std::ifstream f(filename, std::ios::binary);
++    uint32_t tail[2] = {};
++    f.seekg(-(std::streamoff)sizeof(tail), std::ios::end);
++    f.read(reinterpret_cast<char*>(tail), sizeof(tail));
++    // Checkpoints saved without corrections continue from the captured cameras.
++    if (!f || tail[1] != CKPT_CAMERAS || tail[0] != cams.size()) return;
++    std::streamoff record = sizeof(cams[0].camToWorld) + sizeof(CameraState);
++    f.seekg(-(std::streamoff)sizeof(tail) - record * (std::streamoff)cams.size(), std::ios::end);
++    for (size_t i = 0; i < cams.size(); i++) {
++        f.read(reinterpret_cast<char*>(cams[i].camToWorld), sizeof(cams[i].camToWorld));
++        f.read(reinterpret_cast<char*>(&cameraStates[i]), sizeof(CameraState));
++        cameraStates[i].pendingStep = 0;
++        cams[i].cachedViewMat = MTensor();
++        cams[i].cachedProjViewMat = MTensor();
++    }
++    if (!f) throw std::runtime_error("Cannot read cameras from checkpoint: " + filename);
++}
++
++// Applies the gradient of the last iteration that used this camera. Waiting until the camera
++// is needed again means the CPU has to wait for the GPU only about once per pass over the photos.
++void Model::applyCameraGradient(Camera& cam, int cameraIndex, float lrScale) {
++    CameraState &s = cameraStates[cameraIndex];
++    if (s.pendingStep == 0) return;
++    if (s.pendingStep > syncedIteration) {
++        msplat_gpu_sync();
++        syncedIteration = iterationCount;
++    }
++    s.pendingStep = 0;
++    const float *g = cameraGrads.data<float>() + cameraIndex * 9;
++    for (int k = 0; k < 9; k++) if (!std::isfinite(g[k])) return;
++
++    s.updates++;
++    float step[9];
++    for (int k = 0; k < 9; k++) {
++        s.m[k] = 0.9f * s.m[k] + 0.1f * g[k];
++        s.v[k] = 0.99f * s.v[k] + 0.01f * g[k] * g[k];
++        float m = s.m[k] / (1.0f - std::pow(0.9f, s.updates));
++        float v = s.v[k] / (1.0f - std::pow(0.99f, s.updates));
++        step[k] = lrScale * m / (std::sqrt(v) + 1e-15f);
++    }
++    if (exposureLr > 0) for (int c = 0; c < 3; c++) s.logGain[c] -= exposureLr * step[6 + c];
++    if (poseLr > 0) {
++        // The gradient is for moving the scene by -lr * step; the camera moves the other way.
++        float *c2w = cam.camToWorld;
++        float w[3] = {poseLr * step[3], poseLr * step[4], poseLr * step[5]};
++        float angle = std::sqrt(w[0]*w[0] + w[1]*w[1] + w[2]*w[2]);
++        if (angle > 0) {
++            float a[3] = {w[0]/angle, w[1]/angle, w[2]/angle}, co = std::cos(angle), si = std::sin(angle);
++            float R[3][3] = {
++                {co + a[0]*a[0]*(1-co), a[0]*a[1]*(1-co) - a[2]*si, a[0]*a[2]*(1-co) + a[1]*si},
++                {a[1]*a[0]*(1-co) + a[2]*si, co + a[1]*a[1]*(1-co), a[1]*a[2]*(1-co) - a[0]*si},
++                {a[2]*a[0]*(1-co) - a[1]*si, a[2]*a[1]*(1-co) + a[0]*si, co + a[2]*a[2]*(1-co)}};
++            float old[3][3];
++            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) old[i][j] = c2w[i*4+j];
++            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
++                c2w[i*4+j] = R[i][0]*old[0][j] + R[i][1]*old[1][j] + R[i][2]*old[2][j];
++        }
++        for (int i = 0; i < 3; i++) c2w[i*4+3] += poseLr * step[i];
++        cam.cachedViewMat = MTensor();
++        cam.cachedProjViewMat = MTensor();
++    }
++}
++
++void Model::fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight, int cameraIndex, bool frozen){
++    CameraTerms terms;
++    if (cameraIndex >= 0 && (poseLr > 0 || exposureLr > 0)) {
++        applyCameraGradient(cam, cameraIndex, frozen ? 1.0f : cameraLrScale(step));
++        terms.grads = cameraGrads;
++        terms.gradOffset = cameraIndex * 9;
++        terms.pose = poseLr > 0;
++        terms.exposure = exposureLr > 0;
++        gainOf(cameraIndex, terms.gain);
++        cameraStates[cameraIndex].pendingStep = iterationCount + 1;
++    }
++    iterationCount++;
++    if (!frozen && depthWeight > 0 && cam.depth.defined()) {
++        terms.depth = cam.depth;
++        terms.depthWidth = cam.depthWidth; terms.depthHeight = cam.depthHeight;
++        terms.depthWeight = depthWeight;
++    }
+     auto s = prepareCam(cam, step);
+     lastHeight = s.height; lastWidth = s.width;
+     int numPoints = means.size(0);
+@@ -640,7 +760,7 @@ void Model::fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight){
+         adam_p[i] = *params[i];
+         adam_ea[i] = adam_exp_avg[i];
+         adam_eas[i] = adam_exp_avg_sq[i];
+-        adam_ss[i] = adam_lr[i] / bc1;
++        adam_ss[i] = frozen ? 0.0f : adam_lr[i] / bc1;
+         adam_bc2s[i] = std::sqrt(bc2);
+     }
+ 
+@@ -665,7 +785,7 @@ void Model::fullIteration(Camera& cam, int step, MTensor &gt, float ssimWeight){
+         adam_p, adam_ea, adam_eas,
+         adam_ss, adam_bc2s,
+         adam_beta1, adam_beta2, adam_eps,
+-        visCounts, xysGradNorm, max2DSize, invMaxDim);
++        visCounts, xysGradNorm, max2DSize, invMaxDim, terms);
+ 
+     radii = r;
+ }
+diff --git a/core/src/msplat_api.mm b/core/src/msplat_api.mm
+index 5ff0db0..12bd567 100644
+--- a/core/src/msplat_api.mm
++++ b/core/src/msplat_api.mm
+@@ -29,8 +29,10 @@
+ {
+     impl->data = inputDataFromX(path);
+ 
+-    for (auto& cam : impl->data.cameras)
++    for (auto& cam : impl->data.cameras) {
+         cam.loadImage(downscaleFactor);
++        cam.loadDepth(impl->data.scale);
++    }
+ 
+     if (evalMode) {
+         auto split = impl->data.splitTrainTest(testEvery);
+@@ -61,6 +63,7 @@
+     Config config;
+     Dataset::Impl* ds = nullptr;
+     int currentStep = 0;
++    bool testAligned = false;
+ 
+     // Camera iteration
+     std::vector<size_t> camIndices;
+@@ -100,6 +103,11 @@ size_t nextCamera() {
+     impl->model->evidencePruneEvery = config.evidencePruneEvery;
+     impl->model->evidencePruneUntil = config.evidencePruneUntil;
+ 
++    impl->model->poseLr = config.poseLr;
++    impl->model->exposureLr = config.exposureLr;
++    impl->model->depthWeight = config.depthWeight;
++    impl->model->setCameraCount((int)(impl->ds->trainCams.size() + impl->ds->testCams.size()));
++
+     impl->camIndices.resize(impl->ds->trainCams.size());
+     std::iota(impl->camIndices.begin(), impl->camIndices.end(), 0);
+     impl->shuffleCameras();
+@@ -117,7 +125,7 @@ size_t nextCamera() {
+ 
+     auto t0 = std::chrono::high_resolution_clock::now();
+ 
+-    impl->model->fullIteration(cam, impl->currentStep, gt, impl->config.ssimWeight);
++    impl->model->fullIteration(cam, impl->currentStep, gt, impl->config.ssimWeight, (int)camIdx);
+     impl->model->schedulersStep(impl->currentStep);
+     impl->model->afterTrain(impl->currentStep);
+     msplat_commit();
+@@ -153,6 +161,12 @@ size_t nextCamera() {
+         MTensor rgb = impl->model->render(cam, impl->config.iterations);
+         msplat_gpu_sync();
+         MTensor rgbCpu = rgb.cpu();
++        if (impl->testAligned) {
++            float gain[3];
++            impl->model->gainOf((int)impl->ds->trainCams.size() + i, gain);
++            float *p = rgbCpu.data<float>();
++            for (int64_t k = 0; k < rgbCpu.numel(); k++) p[k] = std::min(p[k] * gain[k % 3], 1.0f);
++        }
+         int dsf = impl->model->getDownscaleFactor(impl->config.iterations);
+         MTensor gtCpu = cam.getGPUImage(dsf).cpu();
+ 
+@@ -170,6 +184,26 @@ size_t nextCamera() {
+     return m;
+ }
+ 
++// gs-app: held-out photos have the same camera errors as the training photos. Without correcting
++// them too, a sharper scene would score worse. Only the test cameras move; the scene stays as it is.
++void Trainer::alignTestCameras(int iterations, float poseLr, float exposureLr) {
++    Model& model = *impl->model;
++    float oldPose = model.poseLr, oldExposure = model.exposureLr;
++    model.poseLr = poseLr; model.exposureLr = exposureLr;
++    int first = (int)impl->ds->trainCams.size();
++    for (int i = 0; i < (int)impl->ds->testCams.size(); i++) {
++        Camera& cam = impl->ds->testCams[i];
++        MTensor& gt = cam.getGPUImage(1);
++        for (int k = 0; k < iterations; k++) {
++            model.fullIteration(cam, impl->config.iterations, gt, impl->config.ssimWeight, first + i, true);
++            msplat_commit();
++        }
++        model.applyCameraGradient(cam, first + i, 1.0f);
++    }
++    model.poseLr = oldPose; model.exposureLr = oldExposure;
++    impl->testAligned = true;
++}
++
+ PixelBuffer Trainer::render(int cameraIndex, bool useTest) {
+     auto& cams = useTest ? impl->ds->testCams : impl->ds->trainCams;
+     if (cameraIndex < 0 || cameraIndex >= (int)cams.size())
+@@ -252,10 +286,12 @@ size_t nextCamera() {
+ 
+ void Trainer::saveCheckpoint(const std::string& path) {
+     impl->model->saveCheckpoint(path, impl->currentStep);
++    impl->model->appendCameras(path, impl->ds->trainCams, impl->currentStep);
+ }
+ 
+ int Trainer::loadCheckpoint(const std::string& path) {
+     impl->currentStep = impl->model->loadCheckpoint(path);
++    impl->model->loadCameras(path, impl->ds->trainCams);
+     // Re-shuffle cameras for resumed training
+     impl->shuffleCameras();
+     return impl->currentStep;
+@@ -301,6 +337,9 @@ size_t nextCamera() {
+     cfg.evidencePruneFraction = c.evidencePruneFraction;
+     cfg.evidencePruneEvery = c.evidencePruneEvery;
+     cfg.evidencePruneUntil = c.evidencePruneUntil;
++    cfg.poseLr = c.poseLr;
++    cfg.exposureLr = c.exposureLr;
++    cfg.depthWeight = c.depthWeight;
+     return cfg;
+ }
+ 
+@@ -351,6 +390,10 @@ MsplatEvalMetrics msplat_trainer_evaluate(MsplatTrainer t) {
+     return MsplatEvalMetrics{m.psnr, m.ssim, m.l1, m.numTest, m.numGaussians};
+ }
+ 
++void msplat_trainer_align_test_cameras(MsplatTrainer t, int iterations, float poseLr, float exposureLr) {
++    static_cast<msplat::Trainer*>(t)->alignTestCameras(iterations, poseLr, exposureLr);
++}
++
+ MsplatPixelBuffer msplat_trainer_render(MsplatTrainer t, int cameraIndex, bool useTest) {
+     auto buf = static_cast<msplat::Trainer*>(t)->render(cameraIndex, useTest);
+     MsplatPixelBuffer result{buf.data, buf.width, buf.height};

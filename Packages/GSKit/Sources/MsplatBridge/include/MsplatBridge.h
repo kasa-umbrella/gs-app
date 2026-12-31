@@ -26,6 +26,13 @@ typedef NS_ERROR_ENUM(MSPErrorDomain, MSPErrorCode) {
 @property (nonatomic) float evidencePruneFraction;
 @property (nonatomic) NSInteger evidencePruneEvery;
 @property (nonatomic) NSInteger evidencePruneUntil;
+/// Corrections of each photo's camera, learned together with the scene. 0 turns each off.
+/// Step size of camera positions (scene units) and angles (radians).
+@property (nonatomic) float poseLearningRate;
+/// Step size of the log brightness of each photo, per color channel.
+@property (nonatomic) float exposureLearningRate;
+/// Weight of the relative error against the depth files named in transforms.json.
+@property (nonatomic) float depthWeight;
 @end
 
 @interface MSPTrainer : NSObject
