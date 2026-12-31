@@ -17,7 +17,8 @@ extension TrainingPreset {
     public var steps: Int {
         switch self {
         case .fast: 1000
-        case .standard, .quality: 2000
+        case .standard: 2000
+        case .quality: 3000  // with 2000 it is no better than standard
         }
     }
 
@@ -36,12 +37,12 @@ extension TrainingPreset {
         }
     }
 
-    /// Memory for Gaussians and training buffers, from measurements on the garden scene.
+    /// Memory for Gaussians and training buffers, from measurements on the garden scene (quality: also a room with many Gaussians).
     var fixedMemoryBytes: UInt64 {
         switch self {
         case .fast: 850_000_000
         case .standard: 1_850_000_000
-        case .quality: 2_200_000_000
+        case .quality: 2_500_000_000
         }
     }
 
@@ -56,7 +57,8 @@ extension TrainingPreset {
     var evidencePruneSteps: (every: Int, until: Int) {
         switch self {
         case .fast: (100, 500)                 // 500
-        case .standard, .quality: (200, 1200)  // 1000 and 1200
+        case .standard: (200, 1200)            // 1000 and 1200
+        case .quality: (300, 1800)             // 1500 and 1800
         }
     }
 
@@ -71,6 +73,10 @@ extension TrainingPreset {
         config.backgroundRed = 0
         config.backgroundGreen = 0
         config.backgroundBlue = 0
+        // Chosen on seven captures; a larger depth weight gains little shape and costs photo quality.
+        config.poseLearningRate = 1e-3
+        config.exposureLearningRate = 1e-2
+        config.depthWeight = 0.05
         if evidencePruning {
             config.evidencePruneFraction = 0.25
             config.evidencePruneEvery = evidencePruneSteps.every

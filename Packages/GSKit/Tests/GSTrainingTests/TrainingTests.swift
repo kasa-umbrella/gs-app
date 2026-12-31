@@ -17,7 +17,7 @@ struct PresetTests {
         let gb = { (p: TrainingPreset) in Double(p.requiredMemoryBytes(frameCount: 150, imageWidth: 1920, imageHeight: 1440)) / 1e9 }
         #expect(abs(gb(.fast) - 1.78) < 0.05)
         #expect(abs(gb(.standard) - 2.78) < 0.05)
-        #expect(abs(gb(.quality) - 5.93) < 0.05)
+        #expect(abs(gb(.quality) - 6.23) < 0.05)
         let allowed = MemoryBudget.allowedPresets(frameCount: 150, imageWidth: 1920, imageHeight: 1440, available: 3_000_000_000)
         #expect(allowed == [.fast, .standard])
     }
@@ -27,6 +27,7 @@ struct PresetTests {
         #expect(c.numDownscales == 0 && c.keepCrs && c.shDegree == 1 && c.warmupLength == 200 && c.shDegreeInterval == 500)
         #expect(c.backgroundRed == 0)
         #expect(c.evidencePruneFraction == 0)
+        #expect(c.poseLearningRate > 0 && c.exposureLearningRate > 0 && c.depthWeight > 0)
     }
 
     @Test func evidencePruningStartsWhenDensificationEnds() {
@@ -35,7 +36,8 @@ struct PresetTests {
             let steps = stride(from: Int(c.evidencePruneEvery), through: Int(c.evidencePruneUntil), by: Int(c.evidencePruneEvery))
                 .filter { $0 >= preset.steps / 2 }
             #expect(c.evidencePruneFraction == 0.25)
-            #expect(steps == (preset == .fast ? [500] : [1000, 1200]))
+            let expected: [TrainingPreset: [Int]] = [.fast: [500], .standard: [1000, 1200], .quality: [1500, 1800]]
+            #expect(steps == expected[preset])
         }
     }
 }
@@ -122,6 +124,35 @@ struct TrainingJobTests {
         let plain = try MsplatEngine(datasetFolder: store.datasetFolder(id), downscale: 4, config: TrainingPreset.fast.msplatConfig())
         while plain.iteration < 500 { try plain.step() }
         #expect(abs(Double(pruned) / Double(plain.splatCount) - 0.75) < 0.03)
+    }
+
+    /// The corrected cameras are part of a checkpoint, and turning corrections off keeps the captured ones.
+    @Test func cameraCorrectionsSurviveResume() throws {
+        let (store, id) = try makeScene()
+        try CaptureWriter.buildTrainingDataset(store: store, sceneID: id)
+        let config = TrainingPreset.fast.msplatConfig()
+        let make = { try MsplatEngine(datasetFolder: store.datasetFolder(id), downscale: 4, config: config) }
+        let poses = { (e: MsplatEngine) in (0..<e.cameraCount).map(e.cameraPose) }
+        let engine = try make()
+        let captured = poses(engine)
+        while engine.iteration < 300 { try engine.step() }
+        let url = store.folder(id).appending(path: "test.msplat")
+        try engine.saveCheckpoint(to: url)
+        let corrected = poses(engine)
+        #expect(corrected != captured)
+
+        let resumed = try make()
+        try resumed.loadCheckpoint(from: url)
+        #expect(resumed.iteration == 300)
+        #expect(poses(resumed) == corrected)
+        while resumed.iteration < 400 { try resumed.step() }
+        #expect(poses(resumed) != corrected)
+
+        config.poseLearningRate = 0
+        config.exposureLearningRate = 0
+        let plain = try make()
+        while plain.iteration < 100 { try plain.step() }
+        #expect(poses(plain) == captured)
     }
 
     /// Per-axis median of x y z floats at the start of each binary PLY vertex.

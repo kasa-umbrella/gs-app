@@ -40,7 +40,7 @@ public final class CaptureWriter {
         return points.count
     }
 
-    /// Writes the dataset msplat trains on: the capture's photos, and its points plus background points.
+    /// Writes the dataset msplat trains on: the capture's photos with their depth, and its points plus background points.
     /// `capture/` is left as it is, so the point cloud view shows only what LiDAR measured.
     public static func buildTrainingDataset(store: SceneStore, sceneID: UUID,
                                             background: BackgroundPointBuilder = BackgroundPointBuilder()) throws {
@@ -53,7 +53,9 @@ public final class CaptureWriter {
 
         var transforms = try TransformsFile.read(from: store.transformsURL(sceneID))
         let capture = store.captureFolder(sceneID)
+        let depths = Dictionary(uniqueKeysWithValues: files.map { ($0.lastPathComponent, $0) })
         for i in transforms.frames.indices {
+            transforms.frames[i].depthFilePath = depths[SceneStore.depthFileName(index: i + 1)]?.path(percentEncoded: false)
             transforms.frames[i].filePath = capture.appending(path: transforms.frames[i].filePath).path(percentEncoded: false)
         }
         try SceneStore.write(ply, to: folder.appending(path: transforms.plyFilePath))

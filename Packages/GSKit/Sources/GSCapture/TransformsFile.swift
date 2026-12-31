@@ -18,6 +18,8 @@ public struct TransformsFile: Codable, Sendable, Equatable {
         public var cy: Float
         /// 4x4 camera-to-world, rows (OpenGL camera convention, as ARKit uses).
         public var transformMatrix: [[Float]]
+        /// Depth measured with the photo. Only the training dataset has it.
+        public var depthFilePath: String?
 
         enum CodingKeys: String, CodingKey {
             case filePath = "file_path"
@@ -26,6 +28,7 @@ public struct TransformsFile: Codable, Sendable, Equatable {
             case cx
             case cy
             case transformMatrix = "transform_matrix"
+            case depthFilePath = "depth_file_path"
         }
 
         public init(filePath: String, flX: Float, flY: Float, cx: Float, cy: Float, cameraToWorld: simd_float4x4) {

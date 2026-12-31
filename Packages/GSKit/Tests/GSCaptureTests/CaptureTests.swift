@@ -208,9 +208,20 @@ struct CaptureFormatTests {
 
         // The training dataset points at the same photos and leaves the capture untouched.
         let points = try Data(contentsOf: store.pointsURL(id))
+        let captured = try Data(contentsOf: store.transformsURL(id))
+        let dataset = store.datasetFolder(id)
+
+        // Each photo gets its own depth; one without depth trains without it.
+        try FileManager.default.removeItem(at: store.depthFolder(id).appending(path: SceneStore.depthFileName(index: 2)))
+        try CaptureWriter.buildTrainingDataset(store: store, sceneID: id)
+        let withDepth = try TransformsFile.read(from: dataset.appending(path: "transforms.json"))
+        #expect(withDepth.frames.map { $0.depthFilePath.map { URL(filePath: $0).lastPathComponent } }
+            == [SceneStore.depthFileName(index: 1), nil, SceneStore.depthFileName(index: 3)])
+        #expect(withDepth.frames.compactMap(\.depthFilePath).allSatisfy { FileManager.default.fileExists(atPath: $0) })
+        #expect(try Data(contentsOf: store.transformsURL(id)) == captured)
+
         try FileManager.default.removeItem(at: store.depthFolder(id))
         try CaptureWriter.buildTrainingDataset(store: store, sceneID: id)
-        let dataset = store.datasetFolder(id)
         let transforms = try TransformsFile.read(from: dataset.appending(path: "transforms.json"))
         #expect(transforms.frames.count == 3)
         #expect(transforms.frames.allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
