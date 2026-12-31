@@ -96,6 +96,11 @@ public final class CaptureWriter {
         files.lazy.compactMap { try? DepthFrame(data: Data(contentsOf: $0)) }
     }
 
+    /// What the photos were aimed at, or nil if the depth does not tell.
+    public static func findSubject(store: SceneStore, sceneID: UUID) -> SceneSubject? {
+        SubjectFinder.find(in: depthFrames((try? depthFiles(store: store, sceneID: sceneID)) ?? []))
+    }
+
     /// Number of photos listed in `transforms.json`, or 0 if it is missing.
     public static func savedFrameCount(store: SceneStore, sceneID: UUID) -> Int {
         (try? TransformsFile.read(from: store.transformsURL(sceneID)).frames.count) ?? 0

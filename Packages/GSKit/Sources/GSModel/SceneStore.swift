@@ -38,6 +38,9 @@ public struct SceneStore: Sendable {
     public func checkpointURL(_ id: UUID) -> URL { trainingFolder(id).appending(path: "checkpoint.msplat") }
     public func previewURL(_ id: UUID) -> URL { trainingFolder(id).appending(path: "preview.jpg") }
     public func sceneURL(_ id: UUID) -> URL { folder(id).appending(path: "scene.ply") }
+    /// The part of the scene inside its range, for sharing. In its own folder so that it is also called scene.ply.
+    public func croppedSceneURL(_ id: UUID) -> URL { sharedFolder(id).appending(path: "scene.ply") }
+    private func sharedFolder(_ id: UUID) -> URL { folder(id).appending(path: "shared", directoryHint: .isDirectory) }
     public func thumbnailURL(_ id: UUID) -> URL { folder(id).appending(path: "thumbnail.jpg") }
 
     public static func imageFileName(index: Int) -> String { String(format: "frame_%04d.jpg", index) }
@@ -71,6 +74,14 @@ public struct SceneStore: Sendable {
     public func ensureTrainingFolder(_ id: UUID) throws {
         try FileManager.default.createDirectory(at: trainingFolder(id), withIntermediateDirectories: true)
     }
+
+    /// Fails if the scene's folder is gone, so that a deleted scene does not come back.
+    public func prepareSharedFolder(_ id: UUID) throws {
+        let url = sharedFolder(id)
+        guard !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+    }
+    public func deleteCroppedScene(_ id: UUID) throws { try removeIfPresent(sharedFolder(id)) }
 
     /// Scene ids that have a folder on disk.
     public func folderIDs() -> [UUID] {

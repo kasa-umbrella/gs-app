@@ -39,7 +39,7 @@ let package = Package(
         .target(name: "GSCapture", dependencies: ["GSModel"]),
         .target(
             name: "GSTraining",
-            dependencies: ["GSModel", "GSCapture", "MsplatBridge"],
+            dependencies: ["GSModel", "GSCapture", "GSViewer", "MsplatBridge"],
             resources: [.copy("Metal")]
         ),
         .target(

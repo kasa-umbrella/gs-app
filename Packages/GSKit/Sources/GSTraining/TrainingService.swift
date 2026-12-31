@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import GSCapture
 import GSModel
+import GSViewer
 import Observation
 import SwiftData
 
@@ -135,27 +136,56 @@ public final class TrainingService {
             }
         case .preview(let image):
             preview = image.image
-        case .finished(let initialPose):
+        case .finished(let initialPose, let subject):
             if let scene = scene(id) {
                 if scene.initialPose == nil { scene.initialPose = initialPose }
-                scene.hasScene = true
-                scene.status = .ready
-                scene.progress = 1
-                scene.touch()
-                try? context.save()
+                if scene.subject == nil { scene.subject = subject }
+                if let range = scene.range {
+                    applyRange(range, to: scene, run: run)
+                    return
+                }
             }
-            try? store.deleteTraining(id)
-            finishedSceneID = id
-            finishRun()
+            complete(id)
         case .failed(let message):
-            if let scene = scene(id) {
-                scene.status = .failed
-                scene.failureReason = message
-                scene.touch()
-                try? context.save()
-            }
-            finishRun()
+            fail(id, message: message)
         }
+    }
+
+    /// The new result replaces the one the range's files were made from, so they are made again before it is shown.
+    private func applyRange(_ range: SceneRange, to scene: GaussianScene, run: TrainingRun) {
+        let id = scene.id
+        let camera = OrbitCamera(initialPose: scene.initialPose, orbitCenter: scene.orbitCenterVector)
+        Task {
+            do {
+                try await SceneRangeFiles.write(range: range, camera: camera, store: store, sceneID: id)
+                if run === self.run { complete(id) }
+            } catch {
+                if run === self.run { fail(id, message: error.localizedDescription) }
+            }
+        }
+    }
+
+    private func complete(_ id: UUID) {
+        if let scene = scene(id) {
+            scene.hasScene = true
+            scene.status = .ready
+            scene.progress = 1
+            scene.touch()
+            try? context.save()
+        }
+        try? store.deleteTraining(id)
+        finishedSceneID = id
+        finishRun()
+    }
+
+    private func fail(_ id: UUID, message: String) {
+        if let scene = scene(id) {
+            scene.status = .failed
+            scene.failureReason = message
+            scene.touch()
+            try? context.save()
+        }
+        finishRun()
     }
 }
 
@@ -178,7 +208,7 @@ struct TrainingJob: Sendable {
         case loaded(startStep: Int)
         case progress(step: Int, secondsPerStep: Double?)
         case preview(ImageBox)
-        case finished(initialPose: CameraPose?)
+        case finished(initialPose: CameraPose?, subject: SceneSubject?)
         case failed(String)
     }
 
@@ -242,7 +272,7 @@ struct TrainingJob: Sendable {
                 let image = try render(engine, pose: pose0)
                 try checkStop()
                 if let image {
-                    if let jpeg = TrainingImages.jpeg(image) { try? SceneStore.write(jpeg, to: store.previewURL(id)) }
+                    if let jpeg = JPEG.encode(image) { try? SceneStore.write(jpeg, to: store.previewURL(id)) }
                     post(.preview(ImageBox(image: image)))
                 }
                 last = Date()
@@ -263,13 +293,13 @@ struct TrainingJob: Sendable {
             try checkStop()
         }
         if let image = try render(engine, pose: pose0), let square = TrainingImages.centerSquare(image),
-           let jpeg = TrainingImages.jpeg(square) {
+           let jpeg = JPEG.encode(square) {
             try SceneStore.write(jpeg, to: store.thumbnailURL(id))
         }
         try checkStop()
         let initialPose = (try? TransformsFile.read(from: store.transformsURL(id)))?.frames.first
             .map { CameraPose($0.cameraToWorld) }
-        post(.finished(initialPose: initialPose))
+        post(.finished(initialPose: initialPose, subject: CaptureWriter.findSubject(store: store, sceneID: id)))
     }
 
     private func makeEngine(resumingFrom checkpoint: URL) throws -> MsplatEngine {

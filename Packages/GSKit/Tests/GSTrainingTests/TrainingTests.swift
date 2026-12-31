@@ -85,7 +85,7 @@ struct TrainingJobTests {
         guard case .loaded(let start) = all.first else { Issue.record("no loaded event"); return }
         #expect(start == 200)
         if case .failed(let message) = all.last { Issue.record("failed: \(message)") }
-        guard case .finished(let pose) = all.last else { Issue.record("not finished: \(all.last.map { "\($0)" } ?? "")"); return }
+        guard case .finished(let pose, _) = all.last else { Issue.record("not finished: \(all.last.map { "\($0)" } ?? "")"); return }
         #expect(pose != nil)
         #expect(FileManager.default.fileExists(atPath: store.thumbnailURL(id).path(percentEncoded: false)))
 
@@ -187,5 +187,18 @@ struct TrainingJobTests {
         #expect(scene.hasScene && scene.initialPose != nil && scene.progress == 1)
         #expect(service.finishedSceneID == id)
         #expect(!FileManager.default.fileExists(atPath: store.trainingFolder(id).path(percentEncoded: false)))
+
+        // Training again keeps the range and makes its files from the new result.
+        let subject = try #require(scene.subject)
+        scene.rangeRadius = subject.distance
+        service.clearFinished()
+        service.start(sceneID: id, preset: .fast, mode: .fresh)
+        let secondDeadline = Date().addingTimeInterval(120)
+        while service.isBusy, Date() < secondDeadline { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(scene.status == .ready, "\(scene.failureReason ?? "")")
+        let whole = try Data(contentsOf: store.sceneURL(id))
+        let cropped = try Data(contentsOf: store.croppedSceneURL(id))
+        #expect(try cropped == ScenePLY.crop(whole, to: #require(scene.range)))
+        #expect(cropped.count < whole.count)
     }
 }

@@ -17,6 +17,7 @@
 		8F0FF5FFE1A9811D9F4C7706 /* SceneDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DAE31C41A13FF4E19200191 /* SceneDetailView.swift */; };
 		92DDCF8E2FF8C121D9556749 /* GSTraining in Frameworks */ = {isa = PBXBuildFile; productRef = 6C32D2EBC37A6C00A62FBCB1 /* GSTraining */; };
 		9EBF4C86EF26A2E2206C6F5C /* GSCapture in Frameworks */ = {isa = PBXBuildFile; productRef = 4EB439A339E9C060FD9769E3 /* GSCapture */; };
+		A6750B5CE81FE0AEF029CAEA /* RangeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 032B24AEDE664B96E14E68D4 /* RangeView.swift */; };
 		AD48714CFFD4B5BB52B95237 /* GSAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05AAF34635C5F0803C63EBD5 /* GSAppApp.swift */; };
 		ADC4B809DB6FEE40139F6E30 /* GSViewer in Frameworks */ = {isa = PBXBuildFile; productRef = 9ECBD32A7EBEF925BB7CBEC1 /* GSViewer */; };
 		B08BF3D18E9123701EE319FB /* CaptureFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE98874958C802F8A5D1B82 /* CaptureFlowView.swift */; };
@@ -29,6 +30,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		032B24AEDE664B96E14E68D4 /* RangeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RangeView.swift; sourceTree = "<group>"; };
 		05AAF34635C5F0803C63EBD5 /* GSAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSAppApp.swift; sourceTree = "<group>"; };
 		0DAE31C41A13FF4E19200191 /* SceneDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDetailView.swift; sourceTree = "<group>"; };
 		10F4CAA71A30321FBE73B56A /* EditSceneSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSceneSheet.swift; sourceTree = "<group>"; };
@@ -86,6 +88,7 @@
 			isa = PBXGroup;
 			children = (
 				10F4CAA71A30321FBE73B56A /* EditSceneSheet.swift */,
+				032B24AEDE664B96E14E68D4 /* RangeView.swift */,
 			);
 			path = Edit;
 			sourceTree = "<group>";
@@ -260,6 +263,7 @@
 				AD48714CFFD4B5BB52B95237 /* GSAppApp.swift in Sources */,
 				4471C57C888BDB6F119BA4BC /* LibraryMaintenance.swift in Sources */,
 				FA1CA2B6113771258DADF9A7 /* LibraryView.swift in Sources */,
+				A6750B5CE81FE0AEF029CAEA /* RangeView.swift in Sources */,
 				F22448CE4CB6BE2AF8907FDA /* ReviewView.swift in Sources */,
 				DB248CE04723CC0ADA7DF424 /* SceneActions.swift in Sources */,
 				5966038B789F256F601C2B53 /* SceneCard.swift in Sources */,

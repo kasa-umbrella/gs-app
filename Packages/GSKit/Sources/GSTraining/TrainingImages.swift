@@ -1,7 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /// Images rendered during training. Renders are in camera sensor orientation (landscape);
 /// the app is portrait-only, so they are turned 90° clockwise to stand upright.
@@ -34,13 +32,5 @@ enum TrainingImages {
     static func centerSquare(_ image: CGImage) -> CGImage? {
         let side = min(image.width, image.height)
         return image.cropping(to: CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side))
-    }
-
-    static func jpeg(_ image: CGImage, quality: Double = 0.85) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return data as Data
     }
 }
