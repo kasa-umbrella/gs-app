@@ -40,6 +40,15 @@ public struct OrbitCamera: Sendable, Equatable {
                   distance: d)
     }
 
+    /// The camera a scene opens with.
+    public init(initialPose: CameraPose?, orbitCenter: SIMD3<Float>?) {
+        if let initialPose {
+            self.init(pose: initialPose, target: orbitCenter)
+        } else {
+            self.init(target: orbitCenter ?? .zero, yaw: 0, pitch: 0.3, distance: 1.5)
+        }
+    }
+
     public var eye: SIMD3<Float> {
         target + distance * SIMD3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
     }
@@ -85,7 +94,10 @@ public enum ViewerProjection {
     /// Vertical field of view, close to the iPhone wide camera held upright.
     public static let fovy: Float = 65 * .pi / 180
 
-    public static func matrix(aspect: Float, near: Float = 0.01, far: Float = 100) -> simd_float4x4 {
+    /// Field of view of the middle square of a 3:4 photo.
+    static let squareFovy: Float = 2 * atan(tan(fovy / 2) * 3 / 4)
+
+    public static func matrix(aspect: Float, fovy: Float = fovy, near: Float = 0.01, far: Float = 100) -> simd_float4x4 {
         let ys = 1 / tan(fovy / 2)
         let xs = ys / aspect
         let zs = far / (near - far)

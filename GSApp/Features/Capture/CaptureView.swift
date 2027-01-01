@@ -136,6 +136,8 @@ struct CaptureView: View {
         try? store.resetCapture(sceneID)
         scene.frameCount = 0
         scene.orbitCenter = nil
+        scene.subject = nil
+        scene.rangeRadius = nil
         scene.touch()
         try? context.save()
         capture = nil

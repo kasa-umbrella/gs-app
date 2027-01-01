@@ -22,6 +22,12 @@ public final class SplatViewerModel {
     public var content: ViewerContent = .gaussians
     public let sceneURL: URL
     public let pointsURL: URL
+    /// The part of the trained scene that is shown. Nil shows everything. The point cloud is always shown whole.
+    public var range: SceneRange?
+    /// Where `reach` is measured from.
+    let reachCenter: SIMD3<Float>?
+    /// The distance from `reachCenter` that holds nearly all of the scene. Set when the scene has loaded.
+    public internal(set) var reach: Float?
     private var states: [ViewerContent: LoadState] = [:]
 
     enum LoadState: Equatable {
@@ -36,15 +42,12 @@ public final class SplatViewerModel {
         if case .failed(let message) = states[content] { message } else { nil }
     }
 
-    public init(sceneURL: URL, pointsURL: URL, initialPose: CameraPose?, orbitCenter: SIMD3<Float>?) {
+    public init(sceneURL: URL, pointsURL: URL, camera: OrbitCamera, range: SceneRange?, reachCenter: SIMD3<Float>? = nil) {
         self.sceneURL = sceneURL
         self.pointsURL = pointsURL
-        if let initialPose {
-            camera = OrbitCamera(pose: initialPose, target: orbitCenter)
-        } else {
-            let target = orbitCenter ?? .zero
-            camera = OrbitCamera(target: target, yaw: 0, pitch: 0.3, distance: 1.5)
-        }
+        self.camera = camera
+        self.range = range
+        self.reachCenter = reachCenter
     }
 
     /// The viewpoint shown now, for "今の視点にする".
@@ -59,6 +62,20 @@ public enum SplatSceneLoader {
         let points = try await AutodetectSceneReader(url).readAll()
         return try SplatChunk(device: device, from: points)
     }
+
+    /// Adds a scene to `renderer`, disabled, with only `range` visible.
+    @concurrent
+    static func add(url: URL, to renderer: SplatRenderer, range: SceneRange?) async throws -> (id: ChunkID, filter: RangeFilter) {
+        let chunk = try await loadChunk(url: url, device: renderer.device)
+        let id = await renderer.addChunk(chunk, enabled: false)
+        let filter = await renderer.withChunkAccess {
+            // `addChunk` has put the splats in their final order.
+            let filter = RangeFilter(chunk: chunk)
+            filter.apply(range)
+            return filter
+        }
+        return (id, filter)
+    }
 }
 
 #if os(iOS)
@@ -71,10 +88,12 @@ public struct SplatViewer: UIViewRepresentable {
     let model: SplatViewerModel
     /// Read in `init` so that the enclosing view updates this one when it changes.
     private let content: ViewerContent
+    private let range: SceneRange?
 
     public init(model: SplatViewerModel) {
         self.model = model
         content = model.content
+        range = model.range
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator(model: model) }
@@ -93,6 +112,7 @@ public struct SplatViewer: UIViewRepresentable {
 
     public func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.show(content)
+        context.coordinator.updateRange()
     }
 
     public static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
@@ -106,6 +126,9 @@ public struct SplatViewer: UIViewRepresentable {
         private var renderer: SplatRenderer?
         private var content: ViewerContent = .gaussians
         private var chunks: [ViewerContent: ChunkID] = [:]
+        private var filter: RangeFilter?
+        private var appliedRange: SceneRange?
+        private var isApplyingRange = false
         private var loading: Set<ViewerContent> = []
         private var commandQueue: MTLCommandQueue?
         private var drawableSize: CGSize = .zero
@@ -163,12 +186,21 @@ public struct SplatViewer: UIViewRepresentable {
                 // Cleared here because `show` runs during a SwiftUI update, which must not change the model.
                 self?.model.setState(nil, for: target)
                 do {
-                    let chunk = switch target {
-                    case .gaussians: try await SplatSceneLoader.loadChunk(url: url, device: renderer.device)
-                    case .points: try await PointCloudLoader.loadChunk(url: url, device: renderer.device)
+                    let id: ChunkID
+                    switch target {
+                    case .gaussians:
+                        let range = self?.model.range
+                        let (added, filter) = try await SplatSceneLoader.add(url: url, to: renderer, range: range)
+                        id = added
+                        if let center = self?.model.reachCenter { self?.model.reach = await Self.reach(filter, from: center) }
+                        self?.filter = filter
+                        self?.appliedRange = range
+                    case .points:
+                        let chunk = try await PointCloudLoader.loadChunk(url: url, device: renderer.device)
+                        id = await renderer.addChunk(chunk, enabled: false)
                     }
-                    let id = await renderer.addChunk(chunk, enabled: false)
                     self?.chunks[target] = id
+                    self?.updateRange()
                     await self?.updateVisibility()
                     self?.model.setState(.loaded, for: target)
                 } catch {
@@ -176,6 +208,30 @@ public struct SplatViewer: UIViewRepresentable {
                 }
                 self?.loading.remove(target)
             }
+        }
+
+        /// Shows the model's range. While one range is being applied, newer ones replace each other, so dragging never falls behind.
+        func updateRange() {
+            guard let renderer, let filter, !isApplyingRange, appliedRange != model.range else { return }
+            isApplyingRange = true
+            Task {
+                while appliedRange != model.range {
+                    let range = model.range
+                    await Self.apply(range, filter: filter, renderer: renderer)
+                    appliedRange = range
+                }
+                isApplyingRange = false
+            }
+        }
+
+        @concurrent
+        private nonisolated static func apply(_ range: SceneRange?, filter: RangeFilter, renderer: SplatRenderer) async {
+            await renderer.withChunkAccess { filter.apply(range) }
+        }
+
+        @concurrent
+        private nonisolated static func reach(_ filter: RangeFilter, from center: SIMD3<Float>) async -> Float? {
+            filter.reach(from: center)
         }
 
         /// Draws only the chunk of the current content. Repeats if the content changes while waiting for the renderer.

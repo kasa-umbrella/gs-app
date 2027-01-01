@@ -25,6 +25,12 @@ public final class GaussianScene {
     /// Viewpoint the viewer opens with, in ARKit world coordinates. Set when training finishes.
     public var initialPose: CameraPose?
     public var failureReason: String?
+    /// Center (x, y, z) and distance of what the photos were aimed at. Set when training finishes,
+    /// or when the range is first opened for scenes trained before that.
+    public var subjectCenter: [Float]?
+    public var subjectDistance: Float?
+    /// Only what is within this distance of the subject is shown and shared. Nil shows everything.
+    public var rangeRadius: Float?
 
     public init(id: UUID = UUID(), name: String, createdAt: Date = .now) {
         self.id = id
@@ -40,11 +46,30 @@ public final class GaussianScene {
         self.orbitCenter = nil
         self.initialPose = nil
         self.failureReason = nil
+        self.subjectCenter = nil
+        self.subjectDistance = nil
+        self.rangeRadius = nil
     }
 
     public var orbitCenterVector: SIMD3<Float>? {
         guard let c = orbitCenter, c.count == 3 else { return nil }
         return SIMD3(c[0], c[1], c[2])
+    }
+
+    public var subject: SceneSubject? {
+        get {
+            guard let c = subjectCenter, c.count == 3, let subjectDistance else { return nil }
+            return SceneSubject(center: SIMD3(c[0], c[1], c[2]), distance: subjectDistance)
+        }
+        set {
+            subjectCenter = newValue.map { [$0.center.x, $0.center.y, $0.center.z] }
+            subjectDistance = newValue?.distance
+        }
+    }
+
+    public var range: SceneRange? {
+        guard let subject, let rangeRadius else { return nil }
+        return SceneRange(center: subject.center, radius: rangeRadius)
     }
 
     public func touch() { updatedAt = .now }

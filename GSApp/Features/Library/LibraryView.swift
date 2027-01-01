@@ -92,7 +92,7 @@ struct LibraryView: View {
                 }
             }
             ToolbarItemGroup(placement: .bottomBar) {
-                ShareLink(items: selectedScenes.filter(\.hasScene).map { SceneStore.shared.sceneURL($0.id) }) {
+                ShareLink(items: selectedScenes.filter(\.hasScene).map(SceneStore.shared.shareURL)) {
                     Label("共有", systemImage: "square.and.arrow.up")
                 }
                 .disabled(!selectedScenes.contains(where: \.hasScene))

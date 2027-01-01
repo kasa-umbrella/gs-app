@@ -23,6 +23,7 @@ struct SceneDetailView: View {
 
     private var scene: GaussianScene? { matches.first }
     private var sceneURL: URL { SceneStore.shared.sceneURL(sceneID) }
+    private var shareURL: URL { scene.map(SceneStore.shared.shareURL) ?? sceneURL }
     private var pointsURL: URL { SceneStore.shared.pointsURL(sceneID) }
     private var hasPointCloud: Bool {
         scene?.hasCaptureData == true && FileManager.default.fileExists(atPath: pointsURL.path(percentEncoded: false))
@@ -47,6 +48,7 @@ struct SceneDetailView: View {
         .onChange(of: hasPointCloud) { _, hasPointCloud in
             if !hasPointCloud { viewer?.content = .gaussians }
         }
+        .onChange(of: scene?.range) { _, range in viewer?.range = range }
         .navigationTitle(scene?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -54,7 +56,7 @@ struct SceneDetailView: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("編集", systemImage: "slider.horizontal.3") { isEditing = true }
                 Spacer()
-                ShareLink(item: sceneURL) {
+                ShareLink(item: shareURL) {
                     Label("共有", systemImage: "square.and.arrow.up")
                 }
                 Spacer()
@@ -82,7 +84,7 @@ struct SceneDetailView: View {
     private func makeViewer() {
         guard viewer == nil, let scene else { return }
         viewer = SplatViewerModel(sceneURL: sceneURL, pointsURL: pointsURL,
-                                  initialPose: scene.initialPose, orbitCenter: scene.orbitCenterVector)
+                                  camera: scene.openingCamera, range: scene.range)
     }
 }
 

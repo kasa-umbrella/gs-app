@@ -16,6 +16,7 @@ struct EditSceneSheet: View {
     @State private var name = ""
     @State private var pendingPose: CameraPose?
     @State private var isConfirmingCaptureDeletion = false
+    @State private var isEditingRange = false
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,15 @@ struct EditSceneSheet: View {
                         }
                         .disabled(pendingPose != nil)
                     }
+                    Button { isEditingRange = true } label: {
+                        LabeledContent("範囲") {
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .tint(.primary)
+                    .disabled(training.activeSceneID == scene.id)
                 }
                 if scene.hasCaptureData {
                     Section {
@@ -63,6 +73,9 @@ struct EditSceneSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .fullScreenCover(isPresented: $isEditingRange) {
+            RangeView(scene: scene, camera: viewer.camera)
+        }
         .onAppear { name = scene.name }
     }
 
